@@ -8,16 +8,16 @@ public class ContactServiceTest {
         insert acc;
         
         Contact con1 = new Contact(
-            FirstName = 'John',
+            FirstName = 'Adam',
             LastName = 'Doe',
-            Email = 'john@example.com',
+            Email = 'adam@example.com',
             AccountId = acc.Id
         );
         
         Contact con2 = new Contact(
-            FirstName = 'Jane',
+            FirstName = 'Tommy',
             LastName = 'Smith',
-            Email = 'jane@example.com',
+            Email = 'tommy@example.com',
             AccountId = acc.Id
         );
         
