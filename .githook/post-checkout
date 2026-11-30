@@ -1,17 +1,6 @@
 #!/bin/sh
-# $3 = 1 for branch checkouts, 0 for file checkouts
-[ "$3" != "1" ] && exit 0
-
-branch=$(git rev-parse --abbrev-ref HEAD)
-
-case "$branch" in
-  main)
-    org="testProduction" ;;
-  develop|hotfix|bugfix|feature|release|hotfix/*|bugfix/*|feature/*|release/*)
-    org="testSandbox" ;;
-  *)
-    exit 0 ;;   # any other branch: leave the default org unchanged
+BRANCH=$(git rev-parse --abbrev-ref HEAD)
+case "$BRANCH" in
+  develop|feature/*|bugfix/*) sf config set target-org devsbx ;;
+  main|release/*)             sf config set target-org mainsbx ;;
 esac
-
-echo "Branch '$branch' -> setting default org to $org"
-sf config set target-org "$org"
