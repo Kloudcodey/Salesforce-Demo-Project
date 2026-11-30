@@ -1,8 +1,0 @@
-#!/bin/sh
-BRANCH=$(git rev-parse --abbrev-ref HEAD)
-case "$BRANCH" in
-  develop|feature/*|bugfix/*|release/*) sf config set target-org testSandbox ;;
-  main) sf config set target-org testProduction ;;
-esac
-echo "Git: Branch '$BRANCH' -> default org set"
-exit 0
