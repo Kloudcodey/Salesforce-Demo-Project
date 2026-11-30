@@ -2,9 +2,9 @@
 BRANCH=$(git rev-parse --abbrev-ref HEAD)
 case "$BRANCH" in
   main)
-    sf config set target-org testProduction ;;
+    sf config set target-org DemoProduction ;;
   develop|bugfix*|hotfix*|release*|feature*)
-    sf config set target-org testSandbox ;;
+    sf config set target-org DemoSandbox ;;
   *)
     echo "No org mapping for '$BRANCH'" ;;
 esac
