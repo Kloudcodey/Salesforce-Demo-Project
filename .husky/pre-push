@@ -1,0 +1,24 @@
+#!/bin/sh
+# Git pre-push hook: deploys the project to Salesforce before the push.
+# If the deployment fails, the push is cancelled.
+
+SF_USERNAME="tauheed.ansari_ctvxbo4s9upoqn@kloudcodey.com"
+
+# Run from the repository root (where deploy-all.ps1 and sfdx-project.json are).
+# If your Salesforce project is in a sub-folder of the repo, set it here, e.g. PROJECT_DIR="DemoProject"
+PROJECT_DIR="."
+
+cd "$(git rev-parse --show-toplevel)/$PROJECT_DIR" || exit 1
+
+echo "pre-push: deploying to $SF_USERNAME ..."
+
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./deploy-all.ps1 -Username "$SF_USERNAME" -StopOnError
+
+if [ $? -ne 0 ]; then
+    echo ""
+    echo "pre-push: deployment FAILED. Push cancelled."
+    exit 1
+fi
+
+echo "pre-push: deployment succeeded. Pushing..."
+exit 0
