@@ -20,7 +20,8 @@ public with sharing class EquipmentBookingController {
     ) {
         validateRange(startDt, endDt);
 
-        // Equipment already booked in an overlapping window
+        // Equipment already booked in an overlapping window.
+        // SYSTEM_MODE: must see everyone's bookings to detect conflicts.
         Set<Id> busyIds = new Set<Id>();
         for (Booking__c b : [
             SELECT Equipment__c
@@ -28,7 +29,7 @@ public with sharing class EquipmentBookingController {
             WHERE Status__c IN :ACTIVE_STATUSES
               AND Start_Date__c < :endDt
               AND End_Date__c > :startDt
-            WITH SYSTEM_MODE // must see everyone's bookings to detect conflicts
+            WITH SYSTEM_MODE
         ]) {
             busyIds.add(b.Equipment__c);
         }
@@ -47,7 +48,7 @@ public with sharing class EquipmentBookingController {
         Id equipmentId, Datetime startDt, Datetime endDt, String purpose
     ) {
         if (equipmentId == null) {
-            throw new AuraHandledException('Please select equipment.');
+            throw err('Please select equipment.');
         }
         validateRange(startDt, endDt);
 
@@ -57,18 +58,21 @@ public with sharing class EquipmentBookingController {
             WHERE Id = :equipmentId FOR UPDATE
         ];
         if (eq.isEmpty() || eq[0].Status__c != 'Available') {
-            throw new AuraHandledException('This equipment is not available.');
+            throw err('This equipment is not available.');
         }
 
+        // SYSTEM_MODE: with a Private sharing model the user cannot see other
+        // people's bookings, but the conflict check must count all of them.
         Integer conflicts = [
             SELECT COUNT() FROM Booking__c
             WHERE Equipment__c = :equipmentId
               AND Status__c IN :ACTIVE_STATUSES
               AND Start_Date__c < :endDt
               AND End_Date__c > :startDt
+            WITH SYSTEM_MODE
         ];
         if (conflicts > 0) {
-            throw new AuraHandledException('That equipment was just booked for these dates.');
+            throw err('That equipment was just booked for these dates.');
         }
 
         Booking__c booking = new Booking__c(
@@ -81,20 +85,28 @@ public with sharing class EquipmentBookingController {
         try {
             insert as user booking;
         } catch (DmlException e) {
-            throw new AuraHandledException(e.getDmlMessage(0));
+            throw err(e.getDmlMessage(0));
         }
         return booking.Id;
     }
 
     private static void validateRange(Datetime startDt, Datetime endDt) {
         if (startDt == null || endDt == null) {
-            throw new AuraHandledException('Start and end date/time are required.');
+            throw err('Start and end date/time are required.');
         }
         if (endDt <= startDt) {
-            throw new AuraHandledException('End must be after start.');
+            throw err('End must be after start.');
         }
         if (startDt < Datetime.now()) {
-            throw new AuraHandledException('Start cannot be in the past.');
+            throw err('Start cannot be in the past.');
         }
+    }
+
+    // Without setMessage, getMessage() returns "Script-thrown exception" and the
+    // LWC toast (e.body.message) would not show the real reason.
+    private static AuraHandledException err(String message) {
+        AuraHandledException e = new AuraHandledException(message);
+        e.setMessage(message);
+        return e;
     }
 }
