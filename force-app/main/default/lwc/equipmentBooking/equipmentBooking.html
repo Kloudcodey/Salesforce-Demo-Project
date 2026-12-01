@@ -1,0 +1,61 @@
+<template>
+    <lightning-card title="Book Equipment" icon-name="standard:product">
+        <div class="slds-p-horizontal_medium">
+            <div class="slds-grid slds-gutters slds-wrap">
+                <div class="slds-col slds-size_1_of_1 slds-medium-size_1_of_4">
+                    <lightning-combobox
+                        label="Category"
+                        value={category}
+                        options={categoryOptions}
+                        onchange={handleCategory}>
+                    </lightning-combobox>
+                </div>
+                <div class="slds-col slds-size_1_of_1 slds-medium-size_1_of_4">
+                    <lightning-input type="datetime" label="Start" name="start"
+                        value={startDt} onchange={handleInput}></lightning-input>
+                </div>
+                <div class="slds-col slds-size_1_of_1 slds-medium-size_1_of_4">
+                    <lightning-input type="datetime" label="End" name="end"
+                        value={endDt} onchange={handleInput}></lightning-input>
+                </div>
+                <div class="slds-col slds-size_1_of_1 slds-medium-size_1_of_4 slds-align-bottom">
+                    <lightning-button variant="brand" label="Check availability"
+                        onclick={handleSearch}></lightning-button>
+                </div>
+            </div>
+
+            <lightning-textarea label="Purpose" value={purpose}
+                onchange={handlePurpose} class="slds-m-top_small"></lightning-textarea>
+        </div>
+
+        <template lwc:if={hasEquipment}>
+            <ul class="slds-p-around_medium">
+                <template for:each={equipment} for:item="item">
+                    <li key={item.Id} class="slds-box slds-m-bottom_x-small">
+                        <div class="slds-grid slds-grid_vertical-align-center">
+                            <div class="slds-col">
+                                <strong>{item.Name}</strong>
+                                <p>{item.Category__c} · {item.Location__c}</p>
+                            </div>
+                            <lightning-button label="Book" data-id={item.Id}
+                                onclick={handleBook}></lightning-button>
+                        </div>
+                    </li>
+                </template>
+            </ul>
+        </template>
+        <template lwc:if={noResults}>
+            <p class="slds-p-around_medium">No equipment available for these dates.</p>
+        </template>
+
+        <div class="slds-p-around_medium">
+            <h3 class="slds-text-heading_small slds-m-bottom_x-small">My bookings</h3>
+            <lightning-datatable
+                key-field="Id"
+                data={bookings}
+                columns={columns}
+                hide-checkbox-column>
+            </lightning-datatable>
+        </div>
+    </lightning-card>
+</template>
