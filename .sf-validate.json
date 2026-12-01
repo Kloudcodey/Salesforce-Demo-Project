@@ -1,17 +1,139 @@
 {
-  "status": 0,
+  "status": 1,
   "result": {
     "checkOnly": true,
+<<<<<<< HEAD
     "completedDate": "2026-12-01T04:03:32.000Z",
     "createdBy": "005kO000000X1Ko",
     "createdByName": "Demo Production",
     "createdDate": "2026-12-01T04:03:30.000Z",
+=======
+    "completedDate": "2026-12-01T05:03:41.000Z",
+    "createdBy": "005kO000000X1Ko",
+    "createdByName": "Demo Production",
+    "createdDate": "2026-12-01T05:03:40.000Z",
+>>>>>>> 91fd3ed (Add the Objects, Fields ,Apex Class, Apex Test Class, LWC)
     "details": {
+      "componentFailures": [
+        {
+          "changed": false,
+          "columnNumber": 16,
+          "componentType": "ApexClass",
+          "created": false,
+          "createdDate": "2026-12-01T05:03:41.000Z",
+          "deleted": false,
+          "fileName": "classes/EquipmentBookingController.cls",
+          "fullName": "EquipmentBookingController",
+          "lineNumber": 7,
+          "problem": "Didn't understand relationship 'Equipment__r' in field path. If you are attempting to use a custom relationship, be sure to append the '__r' after the custom relationship name. Please reference your WSDL or the describe call for the appropriate names.",
+          "problemType": "Error",
+          "success": false
+        },
+        {
+          "changed": false,
+          "columnNumber": 29,
+          "componentType": "ApexClass",
+          "created": false,
+          "createdDate": "2026-12-01T05:03:41.000Z",
+          "deleted": false,
+          "fileName": "classes/EquipmentBookingController.cls",
+          "fullName": "EquipmentBookingController",
+          "lineNumber": 25,
+          "problem": "No such column 'Equipment__c' on entity 'Booking__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.",
+          "problemType": "Error",
+          "success": false
+        },
+        {
+          "changed": false,
+          "columnNumber": 27,
+          "componentType": "ApexClass",
+          "created": false,
+          "createdDate": "2026-12-01T05:03:41.000Z",
+          "deleted": false,
+          "fileName": "classes/EquipmentBookingController.cls",
+          "fullName": "EquipmentBookingController",
+          "lineNumber": 33,
+          "problem": "Variable does not exist: Equipment__c",
+          "problemType": "Error",
+          "success": false
+        },
+        {
+          "changed": false,
+          "columnNumber": 29,
+          "componentType": "ApexClass",
+          "created": false,
+          "createdDate": "2026-12-01T05:03:41.000Z",
+          "deleted": false,
+          "fileName": "classes/EquipmentBookingController.cls",
+          "fullName": "EquipmentBookingController",
+          "lineNumber": 63,
+          "problem": "No such column 'Equipment__c' on entity 'Booking__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.",
+          "problemType": "Error",
+          "success": false
+        },
+        {
+          "changed": false,
+          "columnNumber": 30,
+          "componentType": "ApexClass",
+          "created": false,
+          "createdDate": "2026-12-01T05:03:41.000Z",
+          "deleted": false,
+          "fileName": "classes/EquipmentBookingController.cls",
+          "fullName": "EquipmentBookingController",
+          "lineNumber": 74,
+          "problem": "Field does not exist: Equipment__c on Booking__c",
+          "problemType": "Error",
+          "success": false
+        },
+        {
+          "changed": false,
+          "columnNumber": 24,
+          "componentType": "ApexClass",
+          "created": false,
+          "createdDate": "2026-12-01T05:03:41.000Z",
+          "deleted": false,
+          "fileName": "classes/EquipmentBookingControllerTest.cls",
+          "fullName": "EquipmentBookingControllerTest",
+          "lineNumber": 22,
+          "problem": "Field does not exist: Equipment__c on Booking__c",
+          "problemType": "Error",
+          "success": false
+        },
+        {
+          "changed": false,
+          "columnNumber": 28,
+          "componentType": "ApexClass",
+          "created": false,
+          "createdDate": "2026-12-01T05:03:41.000Z",
+          "deleted": false,
+          "fileName": "classes/EquipmentBookingControllerTest.cls",
+          "fullName": "EquipmentBookingControllerTest",
+          "lineNumber": 140,
+          "problem": "No such column 'Equipment__c' on entity 'Booking__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.",
+          "problemType": "Error",
+          "success": false
+        },
+        {
+          "changed": false,
+          "columnNumber": 16,
+          "componentType": "ApexClass",
+          "created": false,
+          "createdDate": "2026-12-01T05:03:41.000Z",
+          "deleted": false,
+          "fileName": "classes/EquipmentBookingControllerTest.cls",
+          "fullName": "EquipmentBookingControllerTest",
+          "lineNumber": 273,
+          "problem": "Field does not exist: Equipment__c on Booking__c",
+          "problemType": "Error",
+          "success": false
+        }
+      ],
       "componentSuccesses": [
         {
           "changed": true,
           "componentType": "ApexClass",
           "created": false,
+<<<<<<< HEAD
           "createdDate": "2026-12-01T04:03:31.000Z",
           "deleted": false,
           "fileName": "classes/ContactService.cls",
@@ -24,6 +146,9 @@
           "componentType": "ApexClass",
           "created": false,
           "createdDate": "2026-12-01T04:03:31.000Z",
+=======
+          "createdDate": "2026-12-01T05:03:41.000Z",
+>>>>>>> 91fd3ed (Add the Objects, Fields ,Apex Class, Apex Test Class, LWC)
           "deleted": false,
           "fileName": "classes/ContactServiceTest.cls",
           "fullName": "ContactServiceTest",
@@ -34,7 +159,11 @@
           "changed": true,
           "componentType": "",
           "created": false,
+<<<<<<< HEAD
           "createdDate": "2026-12-01T04:03:31.000Z",
+=======
+          "createdDate": "2026-12-01T05:03:41.000Z",
+>>>>>>> 91fd3ed (Add the Objects, Fields ,Apex Class, Apex Test Class, LWC)
           "deleted": false,
           "fileName": "package.xml",
           "fullName": "package.xml",
@@ -42,48 +171,8 @@
         }
       ],
       "runTestResult": {
-        "codeCoverage": [
-          {
-            "id": "01phy0000007iSXAAY",
-            "locationsCovered": [
-              {
-                "column": "0",
-                "line": "3",
-                "numExecutions": "0",
-                "time": "-1.0"
-              },
-              {
-                "column": "0",
-                "line": "5",
-                "numExecutions": "0",
-                "time": "-1.0"
-              },
-              {
-                "column": "0",
-                "line": "8",
-                "numExecutions": "0",
-                "time": "-1.0"
-              },
-              {
-                "column": "0",
-                "line": "11",
-                "numExecutions": "0",
-                "time": "-1.0"
-              }
-            ],
-            "name": "ContactService",
-            "namespace": null,
-            "numLocations": 4,
-            "numLocationsNotCovered": 0,
-            "type": "Class",
-            "dmlInfo": [],
-            "locationsNotCovered": [],
-            "methodInfo": [],
-            "soqlInfo": [],
-            "soslInfo": []
-          }
-        ],
         "numFailures": 0,
+<<<<<<< HEAD
         "numTestsRun": 1,
         "successes": [
           {
@@ -95,14 +184,20 @@
           }
         ],
         "totalTime": 229,
+=======
+        "numTestsRun": 0,
+        "totalTime": 0,
+        "codeCoverage": [],
+>>>>>>> 91fd3ed (Add the Objects, Fields ,Apex Class, Apex Test Class, LWC)
         "codeCoverageWarnings": [],
         "failures": [],
         "flowCoverage": [],
-        "flowCoverageWarnings": []
-      },
-      "componentFailures": []
+        "flowCoverageWarnings": [],
+        "successes": []
+      }
     },
     "done": true,
+<<<<<<< HEAD
     "id": "0Afhy000000Fi8oCAC",
     "ignoreWarnings": false,
     "lastModifiedDate": "2026-12-01T04:03:32.000Z",
@@ -110,29 +205,33 @@
     "numberComponentsDeployed": 2,
     "numberComponentsTotal": 2,
     "numberFiles": "6",
+=======
+    "id": "0Afhy000000Fmp7CAC",
+    "ignoreWarnings": false,
+    "lastModifiedDate": "2026-12-01T05:03:41.000Z",
+    "numberComponentErrors": 8,
+    "numberComponentsDeployed": 1,
+    "numberComponentsTotal": 9,
+    "numberFiles": "8",
+>>>>>>> 91fd3ed (Add the Objects, Fields ,Apex Class, Apex Test Class, LWC)
     "numberTestErrors": 0,
-    "numberTestsCompleted": 1,
-    "numberTestsTotal": 1,
+    "numberTestsCompleted": 0,
+    "numberTestsTotal": 0,
     "rollbackOnError": true,
     "runTestsEnabled": true,
+<<<<<<< HEAD
     "startDate": "2026-12-01T04:03:31.000Z",
     "status": "Succeeded",
     "success": true,
     "zipSize": 1767,
+=======
+    "startDate": "2026-12-01T05:03:41.000Z",
+    "status": "Failed",
+    "success": false,
+    "zipSize": 5673,
+>>>>>>> 91fd3ed (Add the Objects, Fields ,Apex Class, Apex Test Class, LWC)
     "deployExtensionResults": [],
     "files": [
-      {
-        "fullName": "ContactService",
-        "type": "ApexClass",
-        "state": "Changed",
-        "filePath": "E:\\Kloudcodey\\LandtourDemo\\New folder\\DemoProject\\force-app\\main\\default\\classes\\ContactService.cls"
-      },
-      {
-        "fullName": "ContactService",
-        "type": "ApexClass",
-        "state": "Changed",
-        "filePath": "E:\\Kloudcodey\\LandtourDemo\\New folder\\DemoProject\\force-app\\main\\default\\classes\\ContactService.cls-meta.xml"
-      },
       {
         "fullName": "ContactServiceTest",
         "type": "ApexClass",
@@ -144,10 +243,95 @@
         "type": "ApexClass",
         "state": "Changed",
         "filePath": "E:\\Kloudcodey\\LandtourDemo\\New folder\\DemoProject\\force-app\\main\\default\\classes\\ContactServiceTest.cls-meta.xml"
+      },
+      {
+        "fullName": "EquipmentBookingController",
+        "type": "ApexClass",
+        "state": "Failed",
+        "problemType": "Error",
+        "filePath": "E:\\Kloudcodey\\LandtourDemo\\New folder\\DemoProject\\force-app\\main\\default\\classes\\EquipmentBookingController.cls",
+        "lineNumber": 74,
+        "columnNumber": 30,
+        "error": "Field does not exist: Equipment__c on Booking__c (74:30)"
+      },
+      {
+        "fullName": "EquipmentBookingController",
+        "type": "ApexClass",
+        "state": "Failed",
+        "problemType": "Error",
+        "filePath": "E:\\Kloudcodey\\LandtourDemo\\New folder\\DemoProject\\force-app\\main\\default\\classes\\EquipmentBookingController.cls",
+        "lineNumber": 63,
+        "columnNumber": 29,
+        "error": "No such column 'Equipment__c' on entity 'Booking__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names. (63:29)"
+      },
+      {
+        "fullName": "EquipmentBookingController",
+        "type": "ApexClass",
+        "state": "Failed",
+        "problemType": "Error",
+        "filePath": "E:\\Kloudcodey\\LandtourDemo\\New folder\\DemoProject\\force-app\\main\\default\\classes\\EquipmentBookingController.cls",
+        "lineNumber": 33,
+        "columnNumber": 27,
+        "error": "Variable does not exist: Equipment__c (33:27)"
+      },
+      {
+        "fullName": "EquipmentBookingController",
+        "type": "ApexClass",
+        "state": "Failed",
+        "problemType": "Error",
+        "filePath": "E:\\Kloudcodey\\LandtourDemo\\New folder\\DemoProject\\force-app\\main\\default\\classes\\EquipmentBookingController.cls",
+        "lineNumber": 25,
+        "columnNumber": 29,
+        "error": "No such column 'Equipment__c' on entity 'Booking__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names. (25:29)"
+      },
+      {
+        "fullName": "EquipmentBookingController",
+        "type": "ApexClass",
+        "state": "Failed",
+        "problemType": "Error",
+        "filePath": "E:\\Kloudcodey\\LandtourDemo\\New folder\\DemoProject\\force-app\\main\\default\\classes\\EquipmentBookingController.cls",
+        "lineNumber": 7,
+        "columnNumber": 16,
+        "error": "Didn't understand relationship 'Equipment__r' in field path. If you are attempting to use a custom relationship, be sure to append the '__r' after the custom relationship name. Please reference your WSDL or the describe call for the appropriate names. (7:16)"
+      },
+      {
+        "fullName": "EquipmentBookingControllerTest",
+        "type": "ApexClass",
+        "state": "Failed",
+        "problemType": "Error",
+        "filePath": "E:\\Kloudcodey\\LandtourDemo\\New folder\\DemoProject\\force-app\\main\\default\\classes\\EquipmentBookingControllerTest.cls",
+        "lineNumber": 273,
+        "columnNumber": 16,
+        "error": "Field does not exist: Equipment__c on Booking__c (273:16)"
+      },
+      {
+        "fullName": "EquipmentBookingControllerTest",
+        "type": "ApexClass",
+        "state": "Failed",
+        "problemType": "Error",
+        "filePath": "E:\\Kloudcodey\\LandtourDemo\\New folder\\DemoProject\\force-app\\main\\default\\classes\\EquipmentBookingControllerTest.cls",
+        "lineNumber": 140,
+        "columnNumber": 28,
+        "error": "No such column 'Equipment__c' on entity 'Booking__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names. (140:28)"
+      },
+      {
+        "fullName": "EquipmentBookingControllerTest",
+        "type": "ApexClass",
+        "state": "Failed",
+        "problemType": "Error",
+        "filePath": "E:\\Kloudcodey\\LandtourDemo\\New folder\\DemoProject\\force-app\\main\\default\\classes\\EquipmentBookingControllerTest.cls",
+        "lineNumber": 22,
+        "columnNumber": 24,
+        "error": "Field does not exist: Equipment__c on Booking__c (22:24)"
       }
     ],
+<<<<<<< HEAD
     "zipFileCount": 6,
     "deployUrl": "https://kloudcodey2--demobox.sandbox.my.salesforce.com/lightning/setup/DeployStatus/page?address=%2Fchangemgmt%2FmonitorDeploymentsDetails.apexp%3FasyncId%3D0Afhy000000Fi8oCAC%26retURL%3D%252Fchangemgmt%252FmonitorDeployment.apexp"
+=======
+    "zipFileCount": 8,
+    "deployUrl": "https://kloudcodey2--demobox.sandbox.my.salesforce.com/lightning/setup/DeployStatus/page?address=%2Fchangemgmt%2FmonitorDeploymentsDetails.apexp%3FasyncId%3D0Afhy000000Fmp7CAC%26retURL%3D%252Fchangemgmt%252FmonitorDeployment.apexp"
+>>>>>>> 91fd3ed (Add the Objects, Fields ,Apex Class, Apex Test Class, LWC)
   },
   "warnings": []
 }
