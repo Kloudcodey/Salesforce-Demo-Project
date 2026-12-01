@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Validate (dry-run) Apex, check coverage, then offer to quick deploy.
-# Everything is resolved at runtime: org, classes, tests, job ID.
+# Validate (dry-run) changed metadata, check Apex coverage, then offer to quick deploy.
+# Everything is resolved at runtime: org, changed files, tests, job ID.
 # Usage: bash scripts/validate-and-deploy.sh [orgAlias]   (org is optional)
 
 MIN_COVERAGE="${MIN_COVERAGE:-75}"
+SRC_DIR="force-app"
 CLASSES_DIR="force-app/main/default/classes"
 OUT=".sf-validate.json"
 
@@ -27,38 +28,64 @@ if [ -z "$ORG" ]; then
   exit 1
 fi
 
-# 2. Changed Apex classes (vs upstream + untracked); fall back to all classes
-mapfile -t CHANGED < <( { git diff --name-only "@{upstream}" -- "$CLASSES_DIR" 2>/dev/null; \
-                          git ls-files --others --exclude-standard -- "$CLASSES_DIR"; } \
-                        | grep '\.cls$' | sort -u )
-EXISTING=()
-for f in "${CHANGED[@]}"; do [ -f "$f" ] && EXISTING+=("$f"); done
-if [ ${#EXISTING[@]} -eq 0 ]; then
-  echo "No changed Apex classes detected; using all classes in $CLASSES_DIR"
-  mapfile -t EXISTING < <(find "$CLASSES_DIR" -name '*.cls')
+# 2. Changed files under force-app (vs upstream + untracked), deleted files excluded.
+#    Files directly inside lwc/ or aura/ (jsconfig.json, .eslintrc.json) are not components.
+mapfile -t CHANGED < <( { git diff --name-only --diff-filter=ACMR "@{upstream}" -- "$SRC_DIR" 2>/dev/null; \
+                          git ls-files --others --exclude-standard -- "$SRC_DIR"; } \
+                        | grep -vE '/(lwc|aura)/[^/]+$' | sort -u )
+
+# 3. Map each file to what gets deployed: LWC/Aura -> whole bundle folder, others -> the file
+PATHS=()
+for f in "${CHANGED[@]}"; do
+  [ -z "$f" ] && continue
+  if [[ "$f" =~ ^(.*/(lwc|aura)/[^/]+)/ ]]; then
+    PATHS+=("${BASH_REMATCH[1]}")
+  elif [ -f "$f" ]; then
+    PATHS+=("$f")
+  fi
+done
+
+if [ ${#PATHS[@]} -eq 0 ]; then
+  echo "No changed metadata detected; using all of $SRC_DIR"
+  PATHS=("$SRC_DIR")
 fi
 
-# 3. Test classes (anything containing @isTest)
-mapfile -t TEST_FILES < <(grep -rliE '@isTest' "$CLASSES_DIR" --include='*.cls')
-if [ ${#TEST_FILES[@]} -eq 0 ]; then
-  echo "No test classes (@isTest) found in $CLASSES_DIR"
-  exit 1
-fi
+# 4. Test classes (anything containing @isTest) - always included and run
+mapfile -t TEST_FILES < <(grep -rliE '@isTest' "$CLASSES_DIR" --include='*.cls' 2>/dev/null)
 
-# 4. Build: --metadata ApexClass:Name ... --tests TestName ...
-mapfile -t ALL_FILES < <(printf '%s\n' "${EXISTING[@]}" "${TEST_FILES[@]}" | sort -u)
+mapfile -t ALL_PATHS < <(printf '%s\n' "${PATHS[@]}" "${TEST_FILES[@]}" | grep -v '^$' | sort -u)
+
+# Does this deployment contain Apex?
+HAS_APEX=0
+for p in "${ALL_PATHS[@]}"; do
+  if [[ "$p" == "$SRC_DIR" || "$p" == *"/classes/"* || "$p" == *"/triggers/"* ]]; then HAS_APEX=1; fi
+done
+
 ARGS=()
-for f in "${ALL_FILES[@]}"; do ARGS+=(--metadata "ApexClass:$(basename "$f" .cls)"); done
-for t in "${TEST_FILES[@]}"; do ARGS+=(--tests "$(basename "$t" .cls)"); done
+for p in "${ALL_PATHS[@]}"; do ARGS+=(--source-dir "$p"); done
+
+if [ "$HAS_APEX" -eq 1 ]; then
+  if [ ${#TEST_FILES[@]} -eq 0 ]; then
+    echo "Apex is being deployed but no test classes (@isTest) were found in $CLASSES_DIR"
+    exit 1
+  fi
+  TEST_ARGS=(--test-level RunSpecifiedTests)
+  for t in "${TEST_FILES[@]}"; do TEST_ARGS+=(--tests "$(basename "$t" .cls)"); done
+else
+  TEST_ARGS=(--test-level NoTestRun)
+fi
 
 echo "Org:     $ORG"
-echo "Deploy:  $(printf '%s ' "${ALL_FILES[@]##*/}")"
-echo "Tests:   $(printf '%s ' "${TEST_FILES[@]##*/}")"
+echo "Deploy:"
+printf '  %s\n' "${ALL_PATHS[@]}"
+if [ "$HAS_APEX" -eq 1 ]; then
+  echo "Tests:   $(printf '%s ' "${TEST_FILES[@]##*/}")"
+else
+  echo "Tests:   none (no Apex in this deployment)"
+fi
 echo ""
-echo "Running: sf project deploy start --dry-run ${ARGS[*]} --test-level RunSpecifiedTests --target-org $ORG --verbose"
 echo "Validating, please wait ..."
-sf project deploy start --dry-run "${ARGS[@]}" \
-  --test-level RunSpecifiedTests \
+sf project deploy start --dry-run "${ARGS[@]}" "${TEST_ARGS[@]}" \
   --target-org "$ORG" --verbose --json > "$OUT"
 
 echo ""
@@ -92,22 +119,33 @@ console.log((r.status || "Failed") + " " + (r.id || "-") + " " + pct);
 # 5. Job ID and coverage come from the dry-run result
 read -r STATUS JOBID PCT <<< "$RESULT"
 echo ""
-echo "Status: $STATUS | Overall coverage: $PCT% (required: $MIN_COVERAGE%)"
 
 if [ "$STATUS" != "Succeeded" ]; then
+  echo "Status: $STATUS"
   echo "Validation failed. Details are in $OUT"
   exit 1
 fi
 
-if awk "BEGIN { exit !($PCT >= $MIN_COVERAGE) }"; then
-  read -r -p "Coverage is OK. Deploy to $ORG now? (y/N) " ANSWER < /dev/tty
-  if [[ "$ANSWER" =~ ^[Yy]$ ]]; then
-    sf project deploy quick --job-id "$JOBID" --target-org "$ORG"
-  else
-    echo "Deployment skipped. Deploy later (within 10 days) with:"
-    echo "  sf project deploy quick --job-id $JOBID --target-org $ORG"
+if [ "$HAS_APEX" -eq 1 ]; then
+  echo "Status: $STATUS | Overall coverage: $PCT% (required: $MIN_COVERAGE%)"
+  if ! awk "BEGIN { exit !($PCT >= $MIN_COVERAGE) }"; then
+    echo "Coverage is below $MIN_COVERAGE%. Add or improve tests, then run again."
+    exit 1
   fi
 else
-  echo "Coverage is below $MIN_COVERAGE%. Add or improve tests, then run again."
-  exit 1
+  echo "Status: $STATUS | No Apex in this deployment, coverage check skipped"
 fi
+
+read -r -p "Validation OK. Deploy to $ORG now? (y/N) " ANSWER < /dev/tty
+if [[ "$ANSWER" =~ ^[Yy]$ ]]; then
+  if sf project deploy quick --job-id "$JOBID" --target-org "$ORG"; then
+    echo "Quick deploy succeeded."
+  else
+    echo "Quick deploy failed. Push cancelled."
+    exit 1
+  fi
+else
+  echo "Deployment skipped. Deploy later (within 10 days) with:"
+  echo "  sf project deploy quick --job-id $JOBID --target-org $ORG"
+fi
+exit 0
