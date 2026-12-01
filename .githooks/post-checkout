@@ -1,10 +1,13 @@
 #!/bin/sh
+PROD_USER="tauheed.ansari_ctvxbo4s9upoqn@kloudcodey.com"
+SANDBOX_USER="tauheed.ansari_ctvxbo4s9upoqn@kloudcodey.com.demobox"
+
 BRANCH=$(git rev-parse --abbrev-ref HEAD)
 case "$BRANCH" in
   main)
-    sf config set target-org DemoProduction ;;
+    sf config set target-org "$PROD_USER" ;;
   develop|bugfix*|hotfix*|release*|feature*)
-    sf config set target-org DemoSandbox ;;
+    sf config set target-org "$SANDBOX_USER" ;;
   *)
     echo "No org mapping for '$BRANCH'" ;;
 esac
