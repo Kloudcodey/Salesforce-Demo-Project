@@ -8,5 +8,6 @@
   "github-actions.workflows.pinned.workflows": [
     ".github/workflows/pr-branch-checklist.yml"
   ],
-  "xml.preferences.showSchemaDocumentationType": "none"
+  "xml.preferences.showSchemaDocumentationType": "none",
+  //"salesforcedx-vscode-apex-testing.retrieve-test-code-coverage": true
 }
