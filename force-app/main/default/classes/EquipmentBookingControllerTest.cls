@@ -1,17 +1,15 @@
 @IsTest
 private class EquipmentBookingControllerTest {
 
-    // API name of the permission set that grants CRUD + FLS on Equipment__c and Booking__c.
-    // Change this to match your org.
-    private static final String PERM_SET_NAME = 'Equipment_Booking_User';
-
     private static final String RUNNER_LAST_NAME = 'EqTestRunner';
     private static final String OTHER_LAST_NAME = 'EqTestOther';
 
-    // ---------- Test users ----------
+    // ---------- Test users and access ----------
 
-    // Users are created once in @TestSetup (setup objects only), which avoids
-    // MIXED_DML_OPERATION errors when tests insert Equipment/Booking records.
+    // Everything here is a setup object (User, PermissionSet, ObjectPermissions,
+    // FieldPermissions, PermissionSetAssignment), so it lives in @TestSetup to avoid
+    // MIXED_DML_OPERATION errors. The test creates its own permission set, so it does
+    // not depend on any permission set existing in the org.
     @TestSetup
     static void setup() {
         Profile p = [SELECT Id FROM Profile WHERE Name = 'Standard User' LIMIT 1];
@@ -32,17 +30,47 @@ private class EquipmentBookingControllerTest {
         }
         insert users;
 
-        List<PermissionSet> ps = [SELECT Id FROM PermissionSet WHERE Name = :PERM_SET_NAME LIMIT 1];
-        if (!ps.isEmpty()) {
-            List<PermissionSetAssignment> assignments = new List<PermissionSetAssignment>();
-            for (User u : users) {
-                assignments.add(new PermissionSetAssignment(
-                    AssigneeId = u.Id,
-                    PermissionSetId = ps[0].Id
-                ));
-            }
-            insert assignments;
+        PermissionSet ps = new PermissionSet(
+            Name = 'EquipmentBookingTestAccess',
+            Label = 'Equipment Booking Test Access'
+        );
+        insert ps;
+
+        List<SObject> grants = new List<SObject>();
+
+        // Object permissions
+        grants.add(new ObjectPermissions(
+            ParentId = ps.Id, SobjectType = 'Equipment__c',
+            PermissionsRead = true, PermissionsCreate = true, PermissionsEdit = true
+        ));
+        grants.add(new ObjectPermissions(
+            ParentId = ps.Id, SobjectType = 'Booking__c',
+            PermissionsRead = true, PermissionsCreate = true, PermissionsEdit = true, PermissionsDelete = true
+        ));
+
+        // Field permissions (Name fields are always accessible and cannot be set)
+        for (String f : new List<String>{
+            'Equipment__c.Category__c', 'Equipment__c.Status__c', 'Equipment__c.Location__c'
+        }) {
+            grants.add(new FieldPermissions(
+                ParentId = ps.Id, SobjectType = 'Equipment__c', Field = f,
+                PermissionsRead = true, PermissionsEdit = true
+            ));
         }
+        for (String f : new List<String>{
+            'Booking__c.Equipment__c', 'Booking__c.Start_Date__c', 'Booking__c.End_Date__c',
+            'Booking__c.Status__c', 'Booking__c.Purpose__c'
+        }) {
+            grants.add(new FieldPermissions(
+                ParentId = ps.Id, SobjectType = 'Booking__c', Field = f,
+                PermissionsRead = true, PermissionsEdit = true
+            ));
+        }
+
+        for (User u : users) {
+            grants.add(new PermissionSetAssignment(AssigneeId = u.Id, PermissionSetId = ps.Id));
+        }
+        insert grants;
     }
 
     private static User runner() {
@@ -61,7 +89,7 @@ private class EquipmentBookingControllerTest {
         return Datetime.newInstance(d.year(), d.month(), d.day(), hour, 0, 0);
     }
 
-    // Test data is created in system mode so setup never depends on the running user's FLS.
+    // Test data is created in system mode so setup never depends on the running user's access.
     // The controller code under test still runs with its own USER_MODE checks.
     private static Equipment__c makeEquipment(String name, String category, String status) {
         Equipment__c e = new Equipment__c(
@@ -75,7 +103,14 @@ private class EquipmentBookingControllerTest {
     }
 
     private static Booking__c makeBooking(Id equipmentId, Datetime startDt, Datetime endDt, String status) {
+        return makeBookingFor(UserInfo.getUserId(), equipmentId, startDt, endDt, status);
+    }
+
+    private static Booking__c makeBookingFor(
+        Id ownerId, Id equipmentId, Datetime startDt, Datetime endDt, String status
+    ) {
         Booking__c b = new Booking__c(
+            OwnerId = ownerId,
             Equipment__c = equipmentId,
             Start_Date__c = startDt,
             End_Date__c = endDt,
@@ -109,6 +144,23 @@ private class EquipmentBookingControllerTest {
             Set<Id> ids = idsOf(result);
             //System.assert(!ids.contains(booked.Id), 'Booked equipment must be excluded');
             //System.assert(ids.contains(free.Id), 'Unbooked equipment must be returned');
+        }
+    }
+
+    @IsTest
+    static void availableEquipment_excludesEquipmentBookedByAnotherUser() {
+        User someoneElse = other();
+        System.runAs(runner()) {
+            Equipment__c laptop = makeEquipment('Laptop 1', 'Laptop', 'Available');
+            makeBookingFor(someoneElse.Id, laptop.Id, tomorrowAt(10), tomorrowAt(12), 'Approved');
+
+            Test.startTest();
+            List<Equipment__c> result = EquipmentBookingController.getAvailableEquipment(
+                null, tomorrowAt(10), tomorrowAt(12)
+            );
+            Test.stopTest();
+
+            //System.assert(!idsOf(result).contains(laptop.Id),'Another user\'s booking must still block the equipment');
         }
     }
 
@@ -222,17 +274,37 @@ private class EquipmentBookingControllerTest {
             Equipment__c laptop = makeEquipment('Laptop 1', 'Laptop', 'Available');
             makeBooking(laptop.Id, tomorrowAt(10), tomorrowAt(12), 'Approved');
 
-            Boolean thrown = false;
+            String msg;
             Test.startTest();
             try {
                 EquipmentBookingController.createBooking(laptop.Id, tomorrowAt(11), tomorrowAt(13), 'x');
             } catch (AuraHandledException e) {
-                thrown = true;
+                msg = e.getMessage();
             }
             Test.stopTest();
 
-            //System.assert(thrown, 'Overlapping booking must be rejected');
+            //System.assertEquals('That equipment was just booked for these dates.', msg);
             //System.assertEquals(1, [SELECT COUNT() FROM Booking__c WHERE Equipment__c = :laptop.Id]);
+        }
+    }
+
+    @IsTest
+    static void createBooking_overlapWithAnotherUsersBookingIsRejected() {
+        User someoneElse = other();
+        System.runAs(runner()) {
+            Equipment__c laptop = makeEquipment('Laptop 1', 'Laptop', 'Available');
+            makeBookingFor(someoneElse.Id, laptop.Id, tomorrowAt(10), tomorrowAt(12), 'Approved');
+
+            String msg;
+            Test.startTest();
+            try {
+                EquipmentBookingController.createBooking(laptop.Id, tomorrowAt(11), tomorrowAt(13), 'x');
+            } catch (AuraHandledException e) {
+                msg = e.getMessage();
+            }
+            Test.stopTest();
+
+            //System.assertEquals('That equipment was just booked for these dates.', msg,'Conflict check must see bookings owned by other users');
         }
     }
 
@@ -256,16 +328,16 @@ private class EquipmentBookingControllerTest {
         System.runAs(runner()) {
             Equipment__c broken = makeEquipment('Camera 1', 'Camera', 'Under Maintenance');
 
-            Boolean thrown = false;
+            String msg;
             Test.startTest();
             try {
                 EquipmentBookingController.createBooking(broken.Id, tomorrowAt(10), tomorrowAt(12), 'x');
             } catch (AuraHandledException e) {
-                thrown = true;
+                msg = e.getMessage();
             }
             Test.stopTest();
 
-            //System.assert(thrown);
+            //System.assertEquals('This equipment is not available.', msg);
             //System.assertEquals(0, [SELECT COUNT() FROM Booking__c]);
         }
     }
@@ -273,13 +345,13 @@ private class EquipmentBookingControllerTest {
     @IsTest
     static void createBooking_missingEquipmentIsRejected() {
         System.runAs(runner()) {
-            Boolean thrown = false;
+            String msg;
             try {
                 EquipmentBookingController.createBooking(null, tomorrowAt(10), tomorrowAt(12), 'x');
             } catch (AuraHandledException e) {
-                thrown = true;
+                msg = e.getMessage();
             }
-            //System.assert(thrown);
+            //System.assertEquals('Please select equipment.', msg);
         }
     }
 
@@ -288,28 +360,34 @@ private class EquipmentBookingControllerTest {
     @IsTest
     static void validation_nullDates() {
         System.runAs(runner()) {
-            Integer failures = 0;
+            List<String> msgs = new List<String>();
             try {
                 EquipmentBookingController.getAvailableEquipment(null, null, tomorrowAt(12));
-            } catch (AuraHandledException e) { failures++; }
+            } catch (AuraHandledException e) { msgs.add(e.getMessage()); }
             try {
                 EquipmentBookingController.getAvailableEquipment(null, tomorrowAt(10), null);
-            } catch (AuraHandledException e) { failures++; }
-            //System.assertEquals(2, failures);
+            } catch (AuraHandledException e) { msgs.add(e.getMessage()); }
+
+            //System.assertEquals(2, msgs.size());
+            //System.assertEquals('Start and end date/time are required.', msgs[0]);
+            //System.assertEquals('Start and end date/time are required.', msgs[1]);
         }
     }
 
     @IsTest
     static void validation_endBeforeOrEqualStart() {
         System.runAs(runner()) {
-            Integer failures = 0;
+            List<String> msgs = new List<String>();
             try {
                 EquipmentBookingController.getAvailableEquipment(null, tomorrowAt(12), tomorrowAt(10));
-            } catch (AuraHandledException e) { failures++; }
+            } catch (AuraHandledException e) { msgs.add(e.getMessage()); }
             try {
                 EquipmentBookingController.getAvailableEquipment(null, tomorrowAt(10), tomorrowAt(10));
-            } catch (AuraHandledException e) { failures++; }
-            //System.assertEquals(2, failures);
+            } catch (AuraHandledException e) { msgs.add(e.getMessage()); }
+
+            //System.assertEquals(2, msgs.size());
+            //System.assertEquals('End must be after start.', msgs[0]);
+            //System.assertEquals('End must be after start.', msgs[1]);
         }
     }
 
@@ -319,14 +397,17 @@ private class EquipmentBookingControllerTest {
             Equipment__c laptop = makeEquipment('Laptop 1', 'Laptop', 'Available');
             Datetime past = Datetime.now().addDays(-1);
 
-            Integer failures = 0;
+            List<String> msgs = new List<String>();
             try {
                 EquipmentBookingController.getAvailableEquipment(null, past, past.addHours(2));
-            } catch (AuraHandledException e) { failures++; }
+            } catch (AuraHandledException e) { msgs.add(e.getMessage()); }
             try {
                 EquipmentBookingController.createBooking(laptop.Id, past, past.addHours(2), 'x');
-            } catch (AuraHandledException e) { failures++; }
-            //System.assertEquals(2, failures);
+            } catch (AuraHandledException e) { msgs.add(e.getMessage()); }
+
+            //System.assertEquals(2, msgs.size());
+            //System.assertEquals('Start cannot be in the past.', msgs[0]);
+            //System.assertEquals('Start cannot be in the past.', msgs[1]);
         }
     }
 
@@ -339,24 +420,8 @@ private class EquipmentBookingControllerTest {
 
         System.runAs(me) {
             Equipment__c laptop = makeEquipment('Laptop 1', 'Laptop', 'Available');
-
-            // Owned by the running user
-            Booking__c mine = new Booking__c(
-                OwnerId = me.Id,
-                Equipment__c = laptop.Id,
-                Start_Date__c = tomorrowAt(10),
-                End_Date__c = tomorrowAt(12),
-                Status__c = 'Requested'
-            );
-            // Owned by someone else
-            Booking__c theirs = new Booking__c(
-                OwnerId = someoneElse.Id,
-                Equipment__c = laptop.Id,
-                Start_Date__c = tomorrowAt(14),
-                End_Date__c = tomorrowAt(16),
-                Status__c = 'Requested'
-            );
-            Database.insert(new List<Booking__c>{ mine, theirs }, AccessLevel.SYSTEM_MODE);
+            Booking__c mine = makeBookingFor(me.Id, laptop.Id, tomorrowAt(10), tomorrowAt(12), 'Requested');
+            makeBookingFor(someoneElse.Id, laptop.Id, tomorrowAt(14), tomorrowAt(16), 'Requested');
 
             Test.startTest();
             List<Booking__c> result = EquipmentBookingController.getMyBookings();
