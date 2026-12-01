@@ -1,2 +1,0 @@
-#!/bin/sh
-exec "C:/Program Files/Git/bin/bash.exe" scripts/validate-and-deploy.sh
