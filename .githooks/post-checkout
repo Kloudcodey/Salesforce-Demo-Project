@@ -3,12 +3,16 @@
 PROD_USER="tauheed.ansari_ctvxbo4s9upoqn@kloudcodey.com"
 SANDBOX_USER="tauheed.ansari_ctvxbo4s9upoqn@kloudcodey.com.demobox"
 
-BRANCH=$(git rev-parse --abbrev-ref HEAD)
-
-if ! command -v sf >/dev/null 2>&1; then
-  echo "Salesforce CLI ('sf') is not available on PATH" >&2
-  exit 1
+# post-checkout receives (previous-head, new-head, checkout-type).
+# Type 0 is a file checkout; type 1 is a branch/worktree checkout.
+if [ "$3" != "1" ]; then
+  exit 0
 fi
+
+BRANCH=$(git symbolic-ref --quiet --short HEAD) || {
+  echo "Detached HEAD: no org mapping"
+  exit 0
+}
 
 case "$BRANCH" in
   main)
@@ -22,6 +26,11 @@ case "$BRANCH" in
     exit 0
     ;;
 esac
+
+if ! command -v sf >/dev/null 2>&1; then
+  echo "Salesforce CLI ('sf') is not available on PATH" >&2
+  exit 1
+fi
 
 if ! sf config set target-org "$TARGET_ORG"; then
   echo "Could not set target org '$TARGET_ORG' for branch '$BRANCH'" >&2
