@@ -1,21 +1,30 @@
 #!/bin/sh
 
-PROD_USER="tauheed.ansari_ctvxbo4s9upoqn@kloudcodey.com"
-SANDBOX_USER="tauheed.ansari_ctvxbo4s9upoqn@kloudcodey.com.demobox"
+# Git passes: $1 = previous HEAD, $2 = new HEAD, $3 = 1 (branch) or 0 (file)
+if [ "${3:-1}" = "0" ]; then
+  exit 0
+fi
 
-BRANCH=$(git rev-parse --abbrev-ref HEAD)
-
-if ! command -v sf >/dev/null 2>&1; then
-  echo "Salesforce CLI ('sf') is not available on PATH" >&2
-  exit 1
+BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null) || exit 0
+if [ "$BRANCH" = "HEAD" ]; then
+  echo "No org mapping for detached HEAD"
+  exit 0
 fi
 
 case "$BRANCH" in
   main)
-    TARGET_ORG="$PROD_USER"
+    ENV_NAME="production"
+    ENV_VAR="SF_PROD_ORG"
+    GIT_KEY="sf.prod-org"
+    PRIMARY_ALIAS="DemoProduction"
+    FALLBACK_USER="tauheed.ansari_ctvxbo4s9upoqn@kloudcodey.com"
     ;;
   develop|bugfix*|hotfix*|release*|feature*)
-    TARGET_ORG="$SANDBOX_USER"
+    ENV_NAME="sandbox"
+    ENV_VAR="SF_SANDBOX_ORG"
+    GIT_KEY="sf.sandbox-org"
+    PRIMARY_ALIAS="DemoSandbox"
+    FALLBACK_USER="tauheed.ansari_ctvxbo4s9upoqn@kloudcodey.com.demobox"
     ;;
   *)
     echo "No org mapping for '$BRANCH'"
@@ -23,9 +32,83 @@ case "$BRANCH" in
     ;;
 esac
 
-if ! sf config set target-org "$TARGET_ORG"; then
-  echo "Could not set target org '$TARGET_ORG' for branch '$BRANCH'" >&2
-  exit 1
+# Extend PATH for GUI Git clients (VS Code, GitHub Desktop, Sourcetree, etc.)
+if ! command -v sf >/dev/null 2>&1; then
+  for dir in \
+    "/opt/homebrew/bin" \
+    "/usr/local/bin" \
+    "$HOME/.local/bin" \
+    "$HOME/.npm-global/bin" \
+    "$HOME/.volta/bin" \
+    "$HOME/AppData/Roaming/npm" \
+    "$HOME/AppData/Local/sf/bin" \
+    "/c/Program Files/sf/bin" \
+    "/c/Program Files (x86)/sf/bin"; do
+    if [ -d "$dir" ]; then
+      PATH="$PATH:$dir"
+    fi
+  done
+  if [ -n "${PROGRAMFILES:-}" ] && command -v cygpath >/dev/null 2>&1; then
+    win_sf_dir="$(cygpath -u "$PROGRAMFILES")/sf/bin"
+    if [ -d "$win_sf_dir" ]; then
+      PATH="$PATH:$win_sf_dir"
+    fi
+  fi
+  export PATH
 fi
 
-echo "Git: Branch '$BRANCH' -> default org set"
+if ! command -v sf >/dev/null 2>&1; then
+  echo "Git: Warning - Salesforce CLI ('sf') is not on PATH; skipping target-org update for '$BRANCH'." >&2
+  exit 0
+fi
+
+REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || REPO_ROOT="."
+
+set_target_org() {
+  org="$1"
+  out=$(sf config set target-org "$org" --json 2>/dev/null) || true
+  compact=$(printf '%s' "$out" | tr -d ' \t\r\n')
+  if printf '%s' "$compact" | grep -q '"status":0' && printf '%s' "$compact" | grep -q '"success":true'; then
+    return 0
+  fi
+  return 1
+}
+
+# Resolve per-laptop override: 1) environment var, 2) .env file, 3) git config
+OVERRIDE_ORG=""
+if [ "$ENV_VAR" = "SF_PROD_ORG" ] && [ -n "${SF_PROD_ORG:-}" ]; then
+  OVERRIDE_ORG="$SF_PROD_ORG"
+elif [ "$ENV_VAR" = "SF_SANDBOX_ORG" ] && [ -n "${SF_SANDBOX_ORG:-}" ]; then
+  OVERRIDE_ORG="$SF_SANDBOX_ORG"
+fi
+
+if [ -z "$OVERRIDE_ORG" ] && [ -f "$REPO_ROOT/.env" ]; then
+  OVERRIDE_ORG=$(grep -E "^[[:space:]]*(export[[:space:]]+)?${ENV_VAR}=" "$REPO_ROOT/.env" 2>/dev/null | tail -n 1 | tr -d '\r' | sed -E "s/^[[:space:]]*(export[[:space:]]+)?${ENV_VAR}=//; s/^[[:space:]]+//; s/[[:space:]]+$//; s/^[\"']//; s/[\"']$//") || true
+fi
+
+if [ -z "$OVERRIDE_ORG" ]; then
+  OVERRIDE_ORG=$(git config --get "$GIT_KEY" 2>/dev/null) || true
+fi
+
+if [ -n "$OVERRIDE_ORG" ]; then
+  if set_target_org "$OVERRIDE_ORG"; then
+    echo "Git: Branch '$BRANCH' -> default org set to '$OVERRIDE_ORG'"
+    exit 0
+  fi
+  echo "Git: Warning - configured $ENV_NAME org '$OVERRIDE_ORG' ($GIT_KEY / $ENV_VAR) is not authenticated." >&2
+  echo "Run: sf org login web --alias $OVERRIDE_ORG" >&2
+  exit 0
+fi
+
+# Auto-detect using shared project alias first, then default project username
+for candidate in "$PRIMARY_ALIAS" "$FALLBACK_USER"; do
+  if set_target_org "$candidate"; then
+    echo "Git: Branch '$BRANCH' -> default org set to '$candidate'"
+    exit 0
+  fi
+done
+
+echo "Git: Warning - no authenticated $ENV_NAME org found for branch '$BRANCH'." >&2
+echo "Authenticate with alias '$PRIMARY_ALIAS' (sf org login web --alias $PRIMARY_ALIAS)" >&2
+echo "or set your laptop's org mapping: git config $GIT_KEY <your-org-alias-or-username>" >&2
+exit 0

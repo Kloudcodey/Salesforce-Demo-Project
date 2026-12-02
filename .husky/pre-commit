@@ -1,1 +1,3 @@
-npm run precommit
+#!/bin/sh
+REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || exit 1
+exec "$REPO_ROOT/.githooks/pre-commit" "$@"
