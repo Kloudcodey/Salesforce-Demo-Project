@@ -159,8 +159,8 @@ GitHub hosts the repository and provides pull requests and GitHub Actions. Git i
 
 | Hook | Runs When | What It Does |
 | --- | --- | --- |
-| `post-checkout` (`.githooks/post-checkout`) | You switch branches | Sets the default target org for the branch:<br>• `main` → Production user<br>• `develop`, `feature*`, `bugfix*`, `hotfix*`, `release*` → Sandbox user<br>• Any other branch → no org mapping (prints `No org mapping for '<branch>'`) |
-| `pre-commit` (`.husky/pre-commit`) | You commit | Runs `npm run precommit` (`lint-staged`): Prettier formatting, ESLint for Aura and LWC JavaScript, and related LWC Jest tests (`sfdx-lwc-jest -- --bail --findRelatedTests --passWithNoTests`). |
+| `post-checkout` (`.githooks/post-checkout` & `.husky/post-checkout`) | You switch branches | Sets the default target org for the branch:<br>• `main` → Production org (`SF_PROD_ORG`, `git config sf.prod-org`, `DemoProduction` alias, or default user)<br>• `develop`, `feature*`, `bugfix*`, `hotfix*`, `release*` → Sandbox org (`SF_SANDBOX_ORG`, `git config sf.sandbox-org`, `DemoSandbox` alias, or default user)<br>• Any other branch → no org mapping (prints `No org mapping for '<branch>'`) |
+| `pre-commit` (`.githooks/pre-commit` & `.husky/pre-commit`) | You commit | Runs `npm run precommit` (`lint-staged`) when `node_modules` is installed: Prettier formatting, ESLint for Aura and LWC JavaScript, and related LWC Jest tests (`sfdx-lwc-jest -- --bail --findRelatedTests --passWithNoTests`). |
 
 > **Important:** Do not commit credentials, tokens, or local-only files. `.gitignore` already excludes `.sf/`, `.sfdx/`, `.env`, `logs`, `node_modules/`, and `.sf-validate.json`.
 
@@ -292,7 +292,7 @@ After a PR is merged into `main`, **Sync Branches with Main** merges `main` into
 
 ### 6.3 Default Org per Branch
 
-When you switch branches, the `.githooks/post-checkout` hook sets the default target org automatically: `main` uses the Production user and the five Sandbox branches use the Sandbox user. The hook prints a message such as `Git: Branch 'main' -> default org set`. Run `sf org list` to confirm which orgs are authorized.
+When you switch branches, the `post-checkout` hook sets the default target org automatically: `main` uses the Production org and the five Sandbox branches use the Sandbox org. On a new laptop, run `npm install` (which registers Husky hooks automatically) or `git config core.hooksPath .githooks`, and authorize orgs with aliases `DemoProduction` and `DemoSandbox` (or set `git config sf.prod-org <org>` / `git config sf.sandbox-org <org>`, or `SF_PROD_ORG` / `SF_SANDBOX_ORG` in `.env`). The hook prints `Git: Branch 'main' -> default org set to '...'`. Run `sf org list` to confirm which orgs are authorized.
 
 ---
 
@@ -348,7 +348,7 @@ powershell -ExecutionPolicy Bypass -File deploy-all.ps1 -Username "<org-username
 | **Prettier** | `npm run prettier` / `npm run prettier:verify` | Pre-commit, for supported file types (`.cls`, `.cmp`, `.component`, `.css`, `.html`, `.js`, `.json`, `.md`, `.page`, `.trigger`, `.xml`, `.yaml`, `.yml`). |
 | **PR checklists** | Testing sections of PR templates and branch checklist | When a PR is opened. |
 
-Run `npm install` once in the project root so the Husky `pre-commit` hook, `lint-staged`, ESLint, Prettier, and `sfdx-lwc-jest` tools are available.
+Run `npm install` once in the project root so Git hooks (`post-checkout` and `pre-commit`), `lint-staged`, ESLint, Prettier, and `sfdx-lwc-jest` tools are registered and available. (If you do not use Node/npm on a workstation, run `git config core.hooksPath .githooks` once to enable the `post-checkout` hook.)
 
 ---
 

@@ -12,7 +12,8 @@
     "test:unit:coverage": "sfdx-lwc-jest --coverage",
     "prettier": "prettier --write \"**/*.{cls,cmp,component,css,html,js,json,md,page,trigger,xml,yaml,yml}\"",
     "prettier:verify": "prettier --check \"**/*.{cls,cmp,component,css,html,js,json,md,page,trigger,xml,yaml,yml}\"",
-    "prepare": "husky || true",
+    "prepare": "husky || git config core.hooksPath .githooks || true",
+    "hooks:setup": "git config core.hooksPath .githooks",
     "precommit": "lint-staged"
   },
   "devDependencies": {
