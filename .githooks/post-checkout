@@ -5,10 +5,11 @@ if [ "${3:-1}" = "0" ]; then
   exit 0
 fi
 
-BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null) || exit 0
-if [ "$BRANCH" = "HEAD" ]; then
-  echo "No org mapping for detached HEAD"
-  exit 0
+BRANCH=$(git rev-parse --abbrev-ref HEAD)
+
+if ! command -v sf >/dev/null 2>&1; then
+  echo "Salesforce CLI ('sf') is not available on PATH" >&2
+  exit 1
 fi
 
 case "$BRANCH" in
@@ -31,6 +32,11 @@ case "$BRANCH" in
     exit 0
     ;;
 esac
+
+if ! command -v sf >/dev/null 2>&1; then
+  echo "Salesforce CLI ('sf') is not available on PATH" >&2
+  exit 1
+fi
 
 # Extend PATH for GUI Git clients (VS Code, GitHub Desktop, Sourcetree, etc.)
 if ! command -v sf >/dev/null 2>&1; then
