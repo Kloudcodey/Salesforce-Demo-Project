@@ -5,11 +5,10 @@ if [ "${3:-1}" = "0" ]; then
   exit 0
 fi
 
-BRANCH=$(git rev-parse --abbrev-ref HEAD)
-
-if ! command -v sf >/dev/null 2>&1; then
-  echo "Salesforce CLI ('sf') is not available on PATH" >&2
-  exit 1
+BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null) || exit 0
+if [ "$BRANCH" = "HEAD" ]; then
+  echo "No org mapping for detached HEAD"
+  exit 0
 fi
 
 case "$BRANCH" in
@@ -20,7 +19,7 @@ case "$BRANCH" in
     PRIMARY_ALIAS="DemoProduction"
     FALLBACK_USER="tauheed.ansari_ctvxbo4s9upoqn@kloudcodey.com"
     ;;
-  develop|bugfix*|hotfix*|release*|feature*)
+  develop|develop/*|bugfix*|hotfix*|release*|feature*)
     ENV_NAME="sandbox"
     ENV_VAR="SF_SANDBOX_ORG"
     GIT_KEY="sf.sandbox-org"
@@ -33,11 +32,6 @@ case "$BRANCH" in
     ;;
 esac
 
-if ! command -v sf >/dev/null 2>&1; then
-  echo "Salesforce CLI ('sf') is not available on PATH" >&2
-  exit 1
-fi
-
 # Extend PATH for GUI Git clients (VS Code, GitHub Desktop, Sourcetree, etc.)
 if ! command -v sf >/dev/null 2>&1; then
   for dir in \
@@ -46,6 +40,7 @@ if ! command -v sf >/dev/null 2>&1; then
     "$HOME/.local/bin" \
     "$HOME/.npm-global/bin" \
     "$HOME/.volta/bin" \
+    "$HOME/.asdf/shims" \
     "$HOME/AppData/Roaming/npm" \
     "$HOME/AppData/Local/sf/bin" \
     "/c/Program Files/sf/bin" \
@@ -54,6 +49,12 @@ if ! command -v sf >/dev/null 2>&1; then
       PATH="$PATH:$dir"
     fi
   done
+  if [ -d "$HOME/.nvm/versions/node" ]; then
+    nvm_bin=$(ls -d "$HOME"/.nvm/versions/node/*/bin 2>/dev/null | tail -n 1) || true
+    if [ -n "$nvm_bin" ] && [ -d "$nvm_bin" ]; then
+      PATH="$PATH:$nvm_bin"
+    fi
+  fi
   if [ -n "${PROGRAMFILES:-}" ] && command -v cygpath >/dev/null 2>&1; then
     win_sf_dir="$(cygpath -u "$PROGRAMFILES")/sf/bin"
     if [ -d "$win_sf_dir" ]; then
@@ -89,7 +90,7 @@ elif [ "$ENV_VAR" = "SF_SANDBOX_ORG" ] && [ -n "${SF_SANDBOX_ORG:-}" ]; then
 fi
 
 if [ -z "$OVERRIDE_ORG" ] && [ -f "$REPO_ROOT/.env" ]; then
-  OVERRIDE_ORG=$(grep -E "^[[:space:]]*(export[[:space:]]+)?${ENV_VAR}=" "$REPO_ROOT/.env" 2>/dev/null | tail -n 1 | tr -d '\r' | sed -E "s/^[[:space:]]*(export[[:space:]]+)?${ENV_VAR}=//; s/^[[:space:]]+//; s/[[:space:]]+$//; s/^[\"']//; s/[\"']$//") || true
+  OVERRIDE_ORG=$(grep -E "^[[:space:]]*(export[[:space:]]+)?${ENV_VAR}[[:space:]]*=" "$REPO_ROOT/.env" 2>/dev/null | tail -n 1 | tr -d '\r' | sed -E "s/^[[:space:]]*(export[[:space:]]+)?${ENV_VAR}[[:space:]]*=[[:space:]]*//; s/[[:space:]]+$//; s/^[\"']//; s/[\"']$//") || true
 fi
 
 if [ -z "$OVERRIDE_ORG" ]; then
