@@ -4,7 +4,7 @@
 
 This guide explains how **DemoProject** (GitHub repository `Salesforce-Demo-Project`) moves Salesforce code and metadata changes from a developer's VS Code workstation to a **Salesforce Sandbox** and to **Salesforce Production**. It is intended for Salesforce administrators and developers.
 
-> **Scope Note:** The repository has six branches: `main`, `develop`, `feature`, `bugfix`, `hotfix`, and `release`. The `main` branch is for **Production**; all other branches are for **Sandbox**. Everything documented here reflects the project configuration (`.github/`, `.githooks/`, `.husky/`, `.vscode/`, and `deploy-all.ps1`).
+> **Scope Note:** The repository has six branches: `main`, `develop`, `feature`, `bugfix`, `hotfix`, and `release`. The `main` branch is for **Production**; all other branches are for **Sandbox**. Everything documented here reflects the project configuration (`.github/`, `.husky/`, `.vscode/`, and `deploy-all.ps1`).
 
 ---
 
@@ -87,7 +87,7 @@ Daily workflow in VS Code:
 
 ### 2.2 Salesforce CLI
 
-The Salesforce CLI (`sf`) is used by `deploy-all.ps1` and by the `.githooks/post-checkout` Git hook.
+The Salesforce CLI (`sf`) is used by `deploy-all.ps1` and by the `.husky/post-checkout` Git hook.
 
 | Example Command | What It Does |
 | --- | --- |
@@ -111,7 +111,6 @@ DemoProject/
 ├── config/
 ├── scripts/
 ├── .github/
-├── .githooks/
 ├── .husky/
 ├── .vscode/
 ├── deploy-all.ps1
@@ -159,7 +158,7 @@ GitHub hosts the repository and provides pull requests and GitHub Actions. Git i
 
 | Hook | Runs When | What It Does |
 | --- | --- | --- |
-| `post-checkout` (`.githooks/post-checkout`) | You switch branches | Sets the default target org for the branch:<br>• `main` → Production user<br>• `develop`, `feature*`, `bugfix*`, `hotfix*`, `release*` → Sandbox user<br>• Any other branch → no org mapping (prints `No org mapping for '<branch>'`) |
+| `post-checkout` (`.husky/post-checkout`) | You switch branches | Sets the default target org for the branch:<br>• `main` → Production user<br>• `develop`, `feature*`, `bugfix*`, `hotfix*`, `release*` → Sandbox user<br>• Any other branch → no org mapping (prints `No org mapping for '<branch>'`) |
 | `pre-commit` (`.husky/pre-commit`) | You commit | Runs `npm run precommit` (`lint-staged`): Prettier formatting, ESLint for Aura and LWC JavaScript, and related LWC Jest tests (`sfdx-lwc-jest -- --bail --findRelatedTests --passWithNoTests`). |
 
 > **Important:** Do not commit credentials, tokens, or local-only files. `.gitignore` already excludes `.sf/`, `.sfdx/`, `.env`, `logs`, `node_modules/`, and `.sf-validate.json`.
@@ -292,7 +291,7 @@ After a PR is merged into `main`, **Sync Branches with Main** merges `main` into
 
 ### 6.3 Default Org per Branch
 
-When you switch branches, the `.githooks/post-checkout` hook sets the default target org automatically: `main` uses the Production user and the five Sandbox branches use the Sandbox user. The hook prints a message such as `Git: Branch 'main' -> default org set`. Run `sf org list` to confirm which orgs are authorized.
+Run `npm install` in the project root to configure Husky's Git hooks. After setup, switching branches runs `.husky/post-checkout`: `main` uses the Production user and the five Sandbox branches use the Sandbox user. The hook reports an error if `sf config set` fails; confirm that both usernames are authorized with `sf org list`.
 
 ---
 
@@ -348,7 +347,7 @@ powershell -ExecutionPolicy Bypass -File deploy-all.ps1 -Username "<org-username
 | **Prettier** | `npm run prettier` / `npm run prettier:verify` | Pre-commit, for supported file types (`.cls`, `.cmp`, `.component`, `.css`, `.html`, `.js`, `.json`, `.md`, `.page`, `.trigger`, `.xml`, `.yaml`, `.yml`). |
 | **PR checklists** | Testing sections of PR templates and branch checklist | When a PR is opened. |
 
-Run `npm install` once in the project root so the Husky `pre-commit` hook, `lint-staged`, ESLint, Prettier, and `sfdx-lwc-jest` tools are available.
+Run `npm install` once in the project root so Husky configures the Git hooks and the `pre-commit` hook's `lint-staged`, ESLint, Prettier, and `sfdx-lwc-jest` tools are available.
 
 ---
 

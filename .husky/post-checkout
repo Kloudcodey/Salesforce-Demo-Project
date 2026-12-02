@@ -1,0 +1,21 @@
+#!/usr/bin/env sh
+
+PROD_USER="tauheed.ansari_ctvxbo4s9upoqn@kloudcodey.com"
+SANDBOX_USER="tauheed.ansari_ctvxbo4s9upoqn@kloudcodey.com.demobox"
+
+BRANCH=$(git rev-parse --abbrev-ref HEAD)
+case "$BRANCH" in
+  main)
+    TARGET_ORG="$PROD_USER" ;;
+  develop|bugfix*|hotfix*|release*|feature*)
+    TARGET_ORG="$SANDBOX_USER" ;;
+  *)
+    echo "No org mapping for '$BRANCH'"
+    exit 0 ;;
+esac
+
+if ! sf config set target-org "$TARGET_ORG"; then
+  echo "Failed to set the default org for branch '$BRANCH'" >&2
+  exit 1
+fi
+echo "Git: Branch '$BRANCH' -> default org set to '$TARGET_ORG'"
