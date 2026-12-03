@@ -62,7 +62,7 @@ flowchart TD
 4. To go to Production, the developer creates a **pull request (PR)** into `main`.
 5. An **Admin** reviews the PR and approves the changes.
 6. The Admin merges the PR into the `main` branch.
-7. After the merge, `powershell -ExecutionPolicy Bypass -File deploy-all.ps1` is run to start the deployment to Production.
+7. After the merge, `sf deploy` (which runs `deploy-all.ps1`) is run to start the deployment to Production.
 8. The **Sync Branches with Main** workflow merges `main` into the other remote branches.
 
 > **Key Principle:** Changes reach Production only through a pull request, Admin approval, a merge into `main`, and the `deploy-all.ps1` script.
@@ -94,6 +94,8 @@ The Salesforce CLI (`sf`) is used by `deploy-all.ps1` and by the `.githooks/post
 | `sf org list` | Shows the authorized orgs. |
 | `sf org display --target-org <username>` | Checks that the org can be reached (`deploy-all.ps1` runs this first). |
 | `sf config set target-org <username>` | Sets the default org (the `post-checkout` hook runs this when switching branches). |
+| `sf validate` | Validates the full project (`force-app`) against the target org without deploying (`sf project deploy validate`). |
+| `sf deploy` | Runs `deploy-all.ps1` with `-ExecutionPolicy Bypass` on Windows to deploy the project in order. |
 | `sf project deploy start --metadata ApexClass:ContactService --target-org <username>` | Deploys one named component. |
 | `sf project deploy start --source-dir <path> --target-org <username>` | Deploys a folder or file (for example, an object or a layout). |
 | `sf project deploy start --metadata ApexClass:<Class> --metadata ApexClass:<Class>Test --test-level RunSpecifiedTests --tests <Class>Test --target-org <username>` | Deploys a class with its test class and runs only that test class. |
@@ -206,11 +208,13 @@ git push origin feature
 3. An **Admin** reviews the PR and approves the changes.
 4. The Admin merges the PR into the `main` branch.
 5. Check out `main` and pull the merged changes.
-6. Run the deployment script from the project root:
+6. Run the deployment from the project root:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File deploy-all.ps1
+sf deploy
 ```
+
+(`sf deploy` runs `deploy-all.ps1` via the project's Salesforce CLI plugin registered by `npm install` / `npm run sf:setup`; you can also run `powershell -ExecutionPolicy Bypass -File deploy-all.ps1` directly.)
 
 The script starts deploying to Production (see [Section 7](#7-production-deployment-with-deploy-allps1)).
 
@@ -288,7 +292,7 @@ After a PR is merged into `main`, **Sync Branches with Main** merges `main` into
 
 - Production is deployed from the `main` branch only.
 - Create a PR; an **Admin** reviews it, approves the changes, and merges it into `main`.
-- After the merge, run `powershell -ExecutionPolicy Bypass -File deploy-all.ps1` to start the deployment.
+- After the merge, run `sf deploy` (or `powershell -ExecutionPolicy Bypass -File deploy-all.ps1`) to start the deployment.
 
 ### 6.3 Default Org per Branch
 
@@ -301,13 +305,16 @@ When you switch branches, the `post-checkout` hook sets the default target org a
 `deploy-all.ps1` deploys the entire Salesforce DX project in a fixed dependency order. Run it from the project root (the folder containing `sfdx-project.json`) after the PR has been approved and merged into `main`, and `main` is checked out and pulled.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File deploy-all.ps1
+sf deploy
 
-# Optional switches
-powershell -ExecutionPolicy Bypass -File deploy-all.ps1 -DryRun
-powershell -ExecutionPolicy Bypass -File deploy-all.ps1 -StopOnError
-powershell -ExecutionPolicy Bypass -File deploy-all.ps1 -Username "<org-username>"
+# Optional switches (or run `sf validate` for org-side check-only validation)
+sf deploy -DryRun
+sf deploy -StopOnError
+sf deploy --target-org "<org-username>"
+sf validate
 ```
+
+> **Setup for `sf deploy` and `sf validate`:** Running `npm install` (or `npm run sf:setup`) automatically links `scripts/sf-plugin` into your Salesforce CLI (`sf`) so `sf deploy` and `sf validate` work across PowerShell, Command Prompt, Git Bash, and macOS/Linux terminals.
 
 | Parameter | Meaning |
 | --- | --- |
@@ -348,7 +355,7 @@ powershell -ExecutionPolicy Bypass -File deploy-all.ps1 -Username "<org-username
 | **Prettier** | `npm run prettier` / `npm run prettier:verify` | Pre-commit, for supported file types (`.cls`, `.cmp`, `.component`, `.css`, `.html`, `.js`, `.json`, `.md`, `.page`, `.trigger`, `.xml`, `.yaml`, `.yml`). |
 | **PR checklists** | Testing sections of PR templates and branch checklist | When a PR is opened. |
 
-Run `npm install` once in the project root so Git hooks (`post-checkout` and `pre-commit`), `lint-staged`, ESLint, Prettier, and `sfdx-lwc-jest` tools are registered and available. (If you do not use Node/npm on a workstation, run `git config core.hooksPath .githooks` once to enable the `post-checkout` hook.)
+Run `npm install` once in the project root so Git hooks (`post-checkout` and `pre-commit`), the project Salesforce CLI plugin (`sf deploy` and `sf validate`), `lint-staged`, ESLint, Prettier, and `sfdx-lwc-jest` tools are registered and available. (If you do not use `npm install`, run `git config core.hooksPath .githooks` for Git hooks and `sf plugins link scripts/sf-plugin --no-install` to register `sf deploy` and `sf validate`.)
 
 ---
 
