@@ -1,25 +1,33 @@
 'use strict';
 
-const { Command, findRepoTestClasses, findUpFile, getDefaultSourceRoot, runSfSubcommand } = require('../utils.js');
+const {
+  Command,
+  buildTargetArgs,
+  findRepoTestClasses,
+  findUpFile,
+  getDefaultSourceRoot,
+  hasAnyFlag,
+  mapOrgFlags,
+  resolveFolderTarget,
+  runSfSubcommand,
+  splitTargetsAndFlags
+} = require('../utils.js');
 
 const SCOPE_FLAGS = ['-d', '--source-dir', '-m', '--metadata', '-x', '--manifest', '--metadata-dir'];
 const TEST_FLAGS = ['-l', '--test-level', '-t', '--tests'];
 
-function hasAnyFlag(args, flags) {
-  return args.some((arg) => flags.some((flag) => arg === flag || arg.startsWith(`${flag}=`)));
-}
-
 class Validate extends Command {
   static id = 'validate';
-  static summary = 'Validate force-app/main/default against the target org using only repo Apex tests.';
+  static summary = 'Validate force-app/main/default or specific <folder>:<file> targets against the target org.';
   static description =
-    'Runs "sf project deploy validate" scoped to the project source folder (force-app/main/default) and its @isTest classes (RunSpecifiedTests), forwarding all flags.';
+    'Runs "sf project deploy validate" scoped to force-app/main/default (or specific <folder>:<name> targets such as classes:ContactService or lwc:equipmentBooking) and only repo @isTest classes.';
   static strict = false;
   static examples = [
     '<%= config.bin %> validate',
-    '<%= config.bin %> validate -o DemoProduction',
-    '<%= config.bin %> validate -l RunSpecifiedTests -t ContactServiceTest',
-    '<%= config.bin %> validate -m ApexClass:ContactService'
+    '<%= config.bin %> validate classes:ContactService',
+    '<%= config.bin %> validate lwc:equipmentBooking',
+    '<%= config.bin %> validate objects:Booking__c -o DemoProduction',
+    '<%= config.bin %> validate -l RunSpecifiedTests -t ContactServiceTest'
   ];
 
   async run() {
@@ -31,39 +39,42 @@ class Validate extends Command {
       );
     }
 
-    const mappedArgs = [];
-    for (let i = 0; i < this.argv.length; i++) {
-      const arg = this.argv[i];
-      if (arg === '-Username') {
-        mappedArgs.push('--target-org');
-        if (i + 1 < this.argv.length) {
-          mappedArgs.push(this.argv[++i]);
-        }
-      } else if (arg.startsWith('-Username:')) {
-        mappedArgs.push('--target-org', arg.slice('-Username:'.length));
-      } else {
-        mappedArgs.push(arg);
-      }
-    }
+    const { targetSpecs, flagArgs } = splitTargetsAndFlags(this.argv);
+    const mappedFlags = mapOrgFlags(flagArgs);
 
     const sourceRoot = getDefaultSourceRoot(projectFile);
     const sfArgs = ['project', 'deploy', 'validate'];
 
-    if (!hasAnyFlag(this.argv, SCOPE_FLAGS)) {
-      sfArgs.push('--source-dir', sourceRoot);
-    }
+    if (targetSpecs.length > 0) {
+      let resolved;
+      try {
+        resolved = targetSpecs.map((spec) => resolveFolderTarget(sourceRoot, spec));
+      } catch (err) {
+        this.error(err.message, { exit: 1 });
+      }
 
-    if (!hasAnyFlag(this.argv, TEST_FLAGS)) {
-      const testClasses = findRepoTestClasses(sourceRoot);
-      if (testClasses.length > 0) {
-        sfArgs.push('--test-level', 'RunSpecifiedTests');
-        for (const testName of testClasses) {
-          sfArgs.push('--tests', testName);
+      const targetArgs = buildTargetArgs(sourceRoot, resolved, mappedFlags, {
+        requireTestsForNonApex: true,
+        warnMissingTest: false
+      });
+      sfArgs.push(...targetArgs, ...mappedFlags);
+    } else {
+      if (!hasAnyFlag(mappedFlags, SCOPE_FLAGS)) {
+        sfArgs.push('--source-dir', sourceRoot);
+      }
+
+      if (!hasAnyFlag(mappedFlags, TEST_FLAGS)) {
+        const testClasses = findRepoTestClasses(sourceRoot);
+        if (testClasses.length > 0) {
+          sfArgs.push('--test-level', 'RunSpecifiedTests');
+          for (const testName of testClasses) {
+            sfArgs.push('--tests', testName);
+          }
         }
       }
-    }
 
-    sfArgs.push(...mappedArgs);
+      sfArgs.push(...mappedFlags);
+    }
 
     const status = runSfSubcommand(sfArgs);
     if (status !== 0) {

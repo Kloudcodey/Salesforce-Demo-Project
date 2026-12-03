@@ -95,7 +95,10 @@ The Salesforce CLI (`sf`) is used by `deploy-all.ps1` and by the `.githooks/post
 | `sf org display --target-org <username>` | Checks that the org can be reached (`deploy-all.ps1` runs this first). |
 | `sf config set target-org <username>` | Sets the default org (the `post-checkout` hook runs this when switching branches). |
 | `sf validate` | Validates `force-app/main/default` against the target org without deploying, running only the repo's `@isTest` classes (`RunSpecifiedTests`). |
+| `sf validate <folder>:<name>` | Validates specific files/components (e.g. `sf validate classes:ContactService` or `sf validate lwc:equipmentBooking`). |
+| `sf testing classes:<TestClass>` | Runs the specified Apex test class (or all repo test classes when omitted) on the Sandbox org (`DemoSandbox`). |
 | `sf deploy` | Runs `deploy-all.ps1` with `-ExecutionPolicy Bypass` on Windows to deploy the project in order. |
+| `sf deploy <folder>:<name>` | Deploys specific files/components (e.g. `sf deploy classes:ContactService` or `sf deploy lwc:equipmentBooking`). |
 | `sf project deploy start --metadata ApexClass:ContactService --target-org <username>` | Deploys one named component. |
 | `sf project deploy start --source-dir <path> --target-org <username>` | Deploys a folder or file (for example, an object or a layout). |
 | `sf project deploy start --metadata ApexClass:<Class> --metadata ApexClass:<Class>Test --test-level RunSpecifiedTests --tests <Class>Test --target-org <username>` | Deploys a class with its test class and runs only that test class. |
@@ -286,6 +289,7 @@ After a PR is merged into `main`, **Sync Branches with Main** merges `main` into
 
 - Whenever there is a change, **commit and push** before deploying to the Salesforce org.
 - Commit and push using VS Code **Source Control**; deploy to the Sandbox org only after the push.
+- The project's Salesforce CLI plugin enforces this rule on Sandbox branches (`develop`, `feature`, `bugfix`, `hotfix`, `release`): running `sf deploy` or `sf project deploy start`/`quick` fails with a `Validation Error` if there are uncommitted, untracked, or unpushed changes.
 - Keep source changes in Git; do not treat a Sandbox as the only copy.
 
 ### 6.2 Production
@@ -307,11 +311,13 @@ When you switch branches, the `post-checkout` hook sets the default target org a
 ```powershell
 sf deploy
 
-# Optional switches (or run `sf validate` for org-side check-only validation)
+# Optional switches or targeted deploy/validate by <folder>:<name>
 sf deploy -DryRun
 sf deploy -StopOnError
 sf deploy --target-org "<org-username>"
+sf deploy classes:ContactService
 sf validate
+sf validate lwc:equipmentBooking
 ```
 
 > **Setup for `sf deploy` and `sf validate`:** Running `npm install` (or `npm run sf:setup`) automatically links `scripts/sf-plugin` into your Salesforce CLI (`sf`) so `sf deploy` and `sf validate` work across PowerShell, Command Prompt, Git Bash, and macOS/Linux terminals.
