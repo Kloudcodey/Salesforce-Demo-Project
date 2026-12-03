@@ -55,11 +55,12 @@ function findUpFile(startDir, fileName) {
 }
 
 /**
- * Read the default package directory from sfdx-project.json (falling back to 'force-app').
+ * Read the default package source folder (`<pkg>/main/default` when present,
+ * matching deploy-all.ps1, otherwise `<pkg>`) from sfdx-project.json.
  * @param {string} projectFile
  * @returns {string}
  */
-function getDefaultPackageDir(projectFile) {
+function getDefaultSourceRoot(projectFile) {
   const projectRoot = path.dirname(projectFile);
   let relPath = 'force-app';
   try {
@@ -72,7 +73,32 @@ function getDefaultPackageDir(projectFile) {
   } catch {
     // Fall back to default 'force-app' if sfdx-project.json cannot be parsed.
   }
-  return path.resolve(projectRoot, relPath);
+  const pkgDir = path.resolve(projectRoot, relPath);
+  const mainDefault = path.join(pkgDir, 'main', 'default');
+  return fs.existsSync(mainDefault) ? mainDefault : pkgDir;
+}
+
+/**
+ * Find Apex test classes (@isTest) inside `<sourceRoot>/classes`.
+ * @param {string} sourceRoot
+ * @returns {string[]}
+ */
+function findRepoTestClasses(sourceRoot) {
+  const classesDir = path.join(sourceRoot, 'classes');
+  if (!fs.existsSync(classesDir)) {
+    return [];
+  }
+  const testClasses = [];
+  for (const entry of fs.readdirSync(classesDir, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith('.cls')) {
+      continue;
+    }
+    const content = fs.readFileSync(path.join(classesDir, entry.name), 'utf8');
+    if (/@isTest\b/i.test(content)) {
+      testClasses.push(entry.name.slice(0, -4));
+    }
+  }
+  return testClasses.sort();
 }
 
 /**
@@ -108,8 +134,9 @@ function runSfSubcommand(args) {
 
 module.exports = {
   Command,
+  findRepoTestClasses,
   findUpFile,
-  getDefaultPackageDir,
+  getDefaultSourceRoot,
   getPowerShellExe,
-  runSfSubcommand,
+  runSfSubcommand
 };

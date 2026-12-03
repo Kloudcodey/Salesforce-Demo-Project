@@ -94,7 +94,7 @@ The Salesforce CLI (`sf`) is used by `deploy-all.ps1` and by the `.githooks/post
 | `sf org list` | Shows the authorized orgs. |
 | `sf org display --target-org <username>` | Checks that the org can be reached (`deploy-all.ps1` runs this first). |
 | `sf config set target-org <username>` | Sets the default org (the `post-checkout` hook runs this when switching branches). |
-| `sf validate` | Validates the full project (`force-app`) against the target org without deploying (`sf project deploy validate`). |
+| `sf validate` | Validates `force-app/main/default` against the target org without deploying, running only the repo's `@isTest` classes (`RunSpecifiedTests`). |
 | `sf deploy` | Runs `deploy-all.ps1` with `-ExecutionPolicy Bypass` on Windows to deploy the project in order. |
 | `sf project deploy start --metadata ApexClass:ContactService --target-org <username>` | Deploys one named component. |
 | `sf project deploy start --source-dir <path> --target-org <username>` | Deploys a folder or file (for example, an object or a layout). |
