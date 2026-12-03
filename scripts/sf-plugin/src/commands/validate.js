@@ -1,4 +1,4 @@
-'use strict';
+1 'use strict';
 
 const {
   Command,
