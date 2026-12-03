@@ -71,6 +71,11 @@ fi
 
 REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || REPO_ROOT="."
 
+# Register project-local `sf deploy` and `sf validate` commands if not already linked.
+if command -v node >/dev/null 2>&1 && [ -f "$REPO_ROOT/scripts/setup-sf-plugin.js" ]; then
+  node "$REPO_ROOT/scripts/setup-sf-plugin.js" --if-missing >/dev/null 2>&1 || true
+fi
+
 set_target_org() {
   org="$1"
   out=$(sf config set target-org "$org" --json 2>/dev/null) || true

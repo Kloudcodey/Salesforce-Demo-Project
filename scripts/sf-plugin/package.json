@@ -1,0 +1,10 @@
+{
+  "name": "demoproject-sf-plugin",
+  "version": "1.0.0",
+  "description": "Project-local Salesforce CLI commands (sf deploy, sf validate) for DemoProject",
+  "private": true,
+  "oclif": {
+    "commands": "./src/commands",
+    "topicSeparator": " "
+  }
+}
