@@ -96,7 +96,7 @@ The Salesforce CLI (`sf`) is used by `deploy-all.ps1` and by the `.githooks/post
 | `sf config set target-org <username>` | Sets the default org (the `post-checkout` hook runs this when switching branches). |
 | `sf validate` | Validates `force-app/main/default` against the target org without deploying, running only the repo's `@isTest` classes (`RunSpecifiedTests`). |
 | `sf validate <folder>:<name>` | Validates specific files/components (e.g. `sf validate classes:ContactService` or `sf validate lwc:equipmentBooking`). |
-| `sf testing classes:<TestClass>` | Runs the specified Apex test class (or all repo test classes when omitted) on the Sandbox org (`DemoSandbox`). |
+| `sf testing classes:<TestClass>` | Runs the specified Apex test class (or all repo test classes when omitted) with code coverage on the Sandbox org (`DemoSandbox`). |
 | `sf deploy` | Runs `deploy-all.ps1` with `-ExecutionPolicy Bypass` on Windows to deploy the project in order. |
 | `sf deploy <folder>:<name>` | Deploys specific files/components (e.g. `sf deploy classes:ContactService` or `sf deploy lwc:equipmentBooking`). |
 | `sf project deploy start --metadata ApexClass:ContactService --target-org <username>` | Deploys one named component. |

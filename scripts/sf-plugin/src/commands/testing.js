@@ -19,6 +19,25 @@ const ORG_FLAGS = ['-o', '--target-org'];
 const TEST_SPEC_FLAGS = ['-n', '--class-names', '-t', '--tests', '-s', '--suite-names', '-l', '--test-level'];
 const FORMAT_FLAGS = ['-r', '--result-format', '--json'];
 const WAIT_FLAGS = ['-w', '--wait', '-y', '--synchronous'];
+const COVERAGE_FLAGS = ['-c', '--code-coverage'];
+const DETAILED_COVERAGE_FLAGS = ['-v', '--detailed-coverage'];
+
+function isHumanFormat(args) {
+  if (args.includes('--json') || args.includes('--concise')) {
+    return false;
+  }
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '-r' || arg === '--result-format') {
+      const fmt = args[i + 1];
+      return !fmt || fmt.toLowerCase() === 'human';
+    }
+    if (arg.startsWith('--result-format=')) {
+      return arg.slice('--result-format='.length).toLowerCase() === 'human';
+    }
+  }
+  return true;
+}
 
 class Testing extends Command {
   static id = 'testing';
@@ -122,6 +141,12 @@ class Testing extends Command {
 
     if (!hasAnyFlag(mappedFlags, FORMAT_FLAGS)) {
       sfArgs.push('--result-format', 'human');
+    }
+    if (!hasAnyFlag(mappedFlags, COVERAGE_FLAGS)) {
+      sfArgs.push('--code-coverage');
+    }
+    if (isHumanFormat(mappedFlags) && !hasAnyFlag(mappedFlags, DETAILED_COVERAGE_FLAGS)) {
+      sfArgs.push('--detailed-coverage');
     }
     if (!hasAnyFlag(mappedFlags, WAIT_FLAGS)) {
       sfArgs.push('--wait', '10');
