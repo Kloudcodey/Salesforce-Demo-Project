@@ -11,6 +11,7 @@ public with sharing class OpportunityQueryService {
 
     // Condition passed as a plain string, e.g. "StageName = 'Closed Won'"
     public static List<Opportunity> getOpportunities(String condition, Integer recordLimit) {
+        system.debug('Hello..');
         return getOpportunities(null, condition, new Map<String, Object>(), recordLimit);
     }
 
