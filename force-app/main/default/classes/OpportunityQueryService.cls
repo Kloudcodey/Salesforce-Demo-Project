@@ -18,6 +18,13 @@ public with sharing class OpportunityQueryService {
         system.debug('Hello..');
         system.debug('Hello..');
         system.debug('getOpportunities called with condition: ' + condition + ', recordLimit: ' + recordLimit);
+        system.debug('getOpportunities called with condition: ' + condition + ', recordLimit: ' + recordLimit);
+        system.debug('getOpportunities called with condition: ' + condition + ', recordLimit: ' + recordLimit);
+        system.debug('getOpportunities called with condition: ' + condition + ', recordLimit: ' + recordLimit);
+        system.debug('getOpportunities called with condition: ' + condition + ', recordLimit: ' + recordLimit);
+        system.debug('getOpportunities called with condition: ' + condition + ', recordLimit: ' + recordLimit);
+        system.debug('getOpportunities called with condition: ' + condition + ', recordLimit: ' + recordLimit);
+        system.debug('getOpportunities called with condition: ' + condition + ', recordLimit: ' + recordLimit);
         return getOpportunities(null, condition, new Map<String, Object>(), recordLimit);
     }
 
