@@ -15,9 +15,7 @@ public with sharing class EquipmentBookingController {
     }
 
     @AuraEnabled
-    public static List<Equipment__c> getAvailableEquipment(
-        String category, Datetime startDt, Datetime endDt
-    ) {
+    public static List<Equipment__c> getAvailableEquipment(String category, Datetime startDt, Datetime endDt) {
         validateRange(startDt, endDt);
 
         // Equipment already booked in an overlapping window.
@@ -44,9 +42,7 @@ public with sharing class EquipmentBookingController {
     }
 
     @AuraEnabled
-    public static Id createBooking(
-        Id equipmentId, Datetime startDt, Datetime endDt, String purpose
-    ) {
+    public static Id createBooking(Id equipmentId, Datetime startDt, Datetime endDt, String purpose) {
         if (equipmentId == null) {
             throw err('Please select equipment.');
         }
