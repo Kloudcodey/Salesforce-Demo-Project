@@ -5,6 +5,9 @@
   "private": true,
   "oclif": {
     "commands": "./src/commands",
+    "hooks": {
+      "prerun": "./src/hooks/prerun.js"
+    },
     "topicSeparator": " "
   }
 }
