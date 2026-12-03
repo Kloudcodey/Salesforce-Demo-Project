@@ -21,6 +21,10 @@ public with sharing class OpportunityQueryService {
         Map<String, Object> binds,
         Integer recordLimit
     ) {
+        system.debug('Hello..');
+        system.debug('Hello..');
+        system.debug('Hello..');
+        system.debug('Hello..');
         return getOpportunities(null, condition, binds, recordLimit);
     }
 
