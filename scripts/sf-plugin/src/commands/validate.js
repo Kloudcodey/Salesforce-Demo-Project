@@ -1,20 +1,25 @@
 'use strict';
 
-const { Command, findUpFile, getDefaultPackageDir, runSfSubcommand } = require('../utils.js');
+const { Command, findRepoTestClasses, findUpFile, getDefaultSourceRoot, runSfSubcommand } = require('../utils.js');
 
 const SCOPE_FLAGS = ['-d', '--source-dir', '-m', '--metadata', '-x', '--manifest', '--metadata-dir'];
+const TEST_FLAGS = ['-l', '--test-level', '-t', '--tests'];
+
+function hasAnyFlag(args, flags) {
+  return args.some((arg) => flags.some((flag) => arg === flag || arg.startsWith(`${flag}=`)));
+}
 
 class Validate extends Command {
   static id = 'validate';
-  static summary = 'Validate the full Salesforce DX project against the target org without deploying.';
+  static summary = 'Validate force-app/main/default against the target org using only repo Apex tests.';
   static description =
-    'Runs "sf project deploy validate" for the default package directory in sfdx-project.json (force-app), forwarding all flags.';
+    'Runs "sf project deploy validate" scoped to the project source folder (force-app/main/default) and its @isTest classes (RunSpecifiedTests), forwarding all flags.';
   static strict = false;
   static examples = [
     '<%= config.bin %> validate',
     '<%= config.bin %> validate -o DemoProduction',
     '<%= config.bin %> validate -l RunSpecifiedTests -t ContactServiceTest',
-    '<%= config.bin %> validate -m ApexClass:ContactService',
+    '<%= config.bin %> validate -m ApexClass:ContactService'
   ];
 
   async run() {
@@ -25,10 +30,6 @@ class Validate extends Command {
         { exit: 1 }
       );
     }
-
-    const hasExplicitScope = this.argv.some((arg) =>
-      SCOPE_FLAGS.some((flag) => arg === flag || arg.startsWith(`${flag}=`))
-    );
 
     const mappedArgs = [];
     for (let i = 0; i < this.argv.length; i++) {
@@ -45,10 +46,23 @@ class Validate extends Command {
       }
     }
 
+    const sourceRoot = getDefaultSourceRoot(projectFile);
     const sfArgs = ['project', 'deploy', 'validate'];
-    if (!hasExplicitScope) {
-      sfArgs.push('--source-dir', getDefaultPackageDir(projectFile));
+
+    if (!hasAnyFlag(this.argv, SCOPE_FLAGS)) {
+      sfArgs.push('--source-dir', sourceRoot);
     }
+
+    if (!hasAnyFlag(this.argv, TEST_FLAGS)) {
+      const testClasses = findRepoTestClasses(sourceRoot);
+      if (testClasses.length > 0) {
+        sfArgs.push('--test-level', 'RunSpecifiedTests');
+        for (const testName of testClasses) {
+          sfArgs.push('--tests', testName);
+        }
+      }
+    }
+
     sfArgs.push(...mappedArgs);
 
     const status = runSfSubcommand(sfArgs);
