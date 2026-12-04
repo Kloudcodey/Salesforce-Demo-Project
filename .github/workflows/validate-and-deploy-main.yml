@@ -1,0 +1,211 @@
+name: Validate and Deploy to Production
+
+on:
+  push:
+    # Triggers automatically on PR merges into main and direct pushes to main
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Pipeline mode"
+        required: false
+        default: "validate-and-deploy"
+        type: choice
+        options:
+          - validate-and-deploy
+          - validate-only
+      base_ref:
+        description: "Base commit/ref for delta diff (defaults to HEAD~1 on manual runs)"
+        required: false
+        default: "HEAD~1"
+        type: string
+
+# Read-only repository access; Salesforce credentials come from repository secrets
+permissions:
+  contents: read
+
+# Queue concurrent merges to main instead of canceling an active Production deployment
+concurrency:
+  group: validate-and-deploy-main
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate Changed Metadata & Tests
+    runs-on: ubuntu-latest
+    outputs:
+      has_changes: ${{ steps.delta.outputs.has_changes }}
+      base_sha: ${{ steps.delta.outputs.base_sha }}
+      head_sha: ${{ steps.delta.outputs.head_sha }}
+      validation_id: ${{ steps.sf_validate.outputs.job_id }}
+
+    steps:
+      - name: Checkout main branch with commit history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Detect merged Salesforce delta changes
+        id: delta
+        shell: bash
+        env:
+          EVENT_BEFORE: ${{ github.event.before }}
+          INPUT_BASE: ${{ inputs.base_ref }}
+        run: |
+          set -euo pipefail
+          BASE_REF="${EVENT_BEFORE:-${INPUT_BASE:-HEAD~1}}"
+          node .github/scripts/sf-delta.js \
+            --base "$BASE_REF" \
+            --head HEAD \
+            --out "${RUNNER_TEMP}/delta-plan.json" \
+            --summary
+
+      - name: Install project dependencies and run LWC checks
+        if: ${{ steps.delta.outputs.has_changes == 'true' }}
+        shell: bash
+        run: |
+          npm install --no-audit --no-fund
+          npm run lint
+          npm run test:unit
+
+      - name: Install Salesforce CLI
+        if: ${{ steps.delta.outputs.has_changes == 'true' }}
+        shell: bash
+        run: npm install --global @salesforce/cli
+
+      - name: Authenticate to Salesforce Production (DemoProduction)
+        if: ${{ steps.delta.outputs.has_changes == 'true' }}
+        shell: bash
+        env:
+          SF_PROD_AUTH_URL: ${{ secrets.SF_PROD_AUTH_URL }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${SF_PROD_AUTH_URL:-}" ]]; then
+            echo "::error::Missing repository secret SF_PROD_AUTH_URL. Generate it locally with 'sf org display --target-org DemoProduction --verbose --json' (sfdxAuthUrl) and add it in GitHub Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+          AUTH_FILE="${RUNNER_TEMP}/sf-prod-auth.url"
+          trap 'rm -f "$AUTH_FILE"' EXIT
+          umask 077
+          printf '%s' "$SF_PROD_AUTH_URL" > "$AUTH_FILE"
+          sf org login sfdx-url --sfdx-url-file "$AUTH_FILE" --alias DemoProduction --set-default
+
+      - name: Validate delta changes against Production
+        id: sf_validate
+        if: ${{ steps.delta.outputs.has_changes == 'true' }}
+        shell: bash
+        run: |
+          set +e
+          RESULT_FILE="${RUNNER_TEMP}/validate-result.json"
+          node .github/scripts/sf-run-delta.js \
+            --mode validate \
+            --plan "${RUNNER_TEMP}/delta-plan.json" \
+            --org DemoProduction \
+            --wait 30 \
+            --out "$RESULT_FILE"
+          SF_EXIT=$?
+          set -e
+          node .github/scripts/sf-deploy-report.js --title "Production Delta Validation" --file "$RESULT_FILE"
+          REPORT_EXIT=$?
+          if [[ $SF_EXIT -ne 0 || $REPORT_EXIT -ne 0 ]]; then
+            exit 1
+          fi
+
+  deploy:
+    name: Deploy Validated Changes to Production
+    needs: validate
+    if: ${{ success() && needs.validate.outputs.has_changes == 'true' && (github.event_name != 'workflow_dispatch' || inputs.mode != 'validate-only') }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout main branch with commit history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Salesforce CLI
+        shell: bash
+        run: npm install --global @salesforce/cli
+
+      - name: Authenticate to Salesforce Production (DemoProduction)
+        shell: bash
+        env:
+          SF_PROD_AUTH_URL: ${{ secrets.SF_PROD_AUTH_URL }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${SF_PROD_AUTH_URL:-}" ]]; then
+            echo "::error::Missing repository secret SF_PROD_AUTH_URL."
+            exit 1
+          fi
+          AUTH_FILE="${RUNNER_TEMP}/sf-prod-auth.url"
+          trap 'rm -f "$AUTH_FILE"' EXIT
+          umask 077
+          printf '%s' "$SF_PROD_AUTH_URL" > "$AUTH_FILE"
+          sf org login sfdx-url --sfdx-url-file "$AUTH_FILE" --alias DemoProduction --set-default
+
+      - name: Quick Deploy validated delta changes to Production
+        shell: bash
+        env:
+          VALIDATION_ID: ${{ needs.validate.outputs.validation_id }}
+          BASE_SHA: ${{ needs.validate.outputs.base_sha }}
+          HEAD_SHA: ${{ needs.validate.outputs.head_sha }}
+        run: |
+          set -euo pipefail
+          RESULT_FILE="${RUNNER_TEMP}/deploy-result.json"
+          DEPLOY_EXIT=1
+
+          if [[ -n "${VALIDATION_ID:-}" ]]; then
+            echo "Running Quick Deploy for validated delta job ID: ${VALIDATION_ID}"
+            set +e
+            sf project deploy quick --job-id "$VALIDATION_ID" --target-org DemoProduction --wait 30 --json > "$RESULT_FILE"
+            DEPLOY_EXIT=$?
+            set -e
+          fi
+
+          # Fall back to delta-only atomic deploy if Quick Deploy is ineligible (e.g. no tests ran)
+          if [[ $DEPLOY_EXIT -ne 0 ]]; then
+            SHOULD_FALLBACK=$(node -e '
+              const fs = require("node:fs");
+              const id = process.env.VALIDATION_ID || "";
+              if (!id) { console.log("yes"); process.exit(0); }
+              try {
+                const data = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+                const msg = `${data.name || ""} ${data.message || ""}`;
+                console.log(/quick\s*deploy|cannot be quick|not eligible|no test/i.test(msg) ? "yes" : "no");
+              } catch {
+                console.log("no");
+              }
+            ' "$RESULT_FILE")
+
+            if [[ "$SHOULD_FALLBACK" == "yes" ]]; then
+              echo "Quick Deploy not eligible; falling back to delta-only 'sf project deploy start'."
+              PLAN_FILE="${RUNNER_TEMP}/delta-plan.json"
+              node .github/scripts/sf-delta.js --base "$BASE_SHA" --head "${HEAD_SHA:-HEAD}" --out "$PLAN_FILE"
+              set +e
+              node .github/scripts/sf-run-delta.js \
+                --mode deploy \
+                --plan "$PLAN_FILE" \
+                --org DemoProduction \
+                --wait 30 \
+                --out "$RESULT_FILE"
+              DEPLOY_EXIT=$?
+              set -e
+            fi
+          fi
+
+          node .github/scripts/sf-deploy-report.js --title "Production Delta Deployment" --file "$RESULT_FILE"
+          REPORT_EXIT=$?
+          if [[ $DEPLOY_EXIT -ne 0 || $REPORT_EXIT -ne 0 ]]; then
+            exit 1
+          fi
