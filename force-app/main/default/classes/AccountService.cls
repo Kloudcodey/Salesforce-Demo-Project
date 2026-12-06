@@ -19,12 +19,8 @@ public with sharing class AccountService {
     return acc;
   }
 
-  // Fetch Accounts by industry, including their Contacts
-  // Fetch Accounts by industry, including their Contacts
-  // Fetch Accounts by industry, including their Contacts
-  // Fetch Accounts by industry, including their Contacts
-  // Fetch Accounts by industry, including their Contacts
-  // Fetch Accounts by industry, including their Contacts
+  // Hereojewopfjewopfjpewojfewojfpoewj
+// elkfnewkfnewknfew kfnewkfnewkfnewknf lefewlkfnwelknf
   public static List<Account> getAccountsByIndustry(String industry) {
     return [
       SELECT Id, Name, Industry, (SELECT Id, LastName FROM Contacts)
