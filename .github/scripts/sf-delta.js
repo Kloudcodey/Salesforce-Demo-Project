@@ -336,6 +336,11 @@ function main() {
   for (const d of plan.deletedPaths) {
     console.log(`  - ${d}`);
   }
+  if (!plan.hasSalesforceChanges) {
+    console.log(
+      "No deployable Salesforce metadata changes under force-app/main/default/ in this merge."
+    );
+  }
 
   if (opts.summary) {
     const lines = [

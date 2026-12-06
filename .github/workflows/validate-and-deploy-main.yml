@@ -21,9 +21,10 @@ on:
         default: "HEAD~1"
         type: string
 
-# Read-only repository access; Salesforce credentials come from repository secrets
+# Read-only repository and Actions run history access; Salesforce credentials come from secrets
 permissions:
   contents: read
+  actions: read
 
 # Queue concurrent merges to main instead of canceling an active Production deployment
 concurrency:
@@ -57,9 +58,50 @@ jobs:
         env:
           EVENT_BEFORE: ${{ github.event.before }}
           INPUT_BASE: ${{ inputs.base_ref }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
         run: |
           set -euo pipefail
           BASE_REF="${EVENT_BEFORE:-${INPUT_BASE:-HEAD~1}}"
+
+          # If rapid pushes caused GitHub concurrency to cancel an intermediate queued run,
+          # diff from the most recent completed (non-cancelled) push run so no changes are lost.
+          if [[ "${{ github.event_name }}" == "push" && -n "${EVENT_BEFORE:-}" && -n "${GITHUB_TOKEN:-}" ]]; then
+            RECOVERED_BASE=$(node -e '
+              const { execFileSync } = require("node:child_process");
+              async function run() {
+                const url = `https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/actions/workflows/validate-and-deploy-main.yml/runs?branch=main&event=push&per_page=15`;
+                const res = await fetch(url, {
+                  headers: {
+                    Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
+                    Accept: "application/vnd.github+json"
+                  }
+                });
+                if (!res.ok) return;
+                const data = await res.json();
+                const runs = (data.workflow_runs || []).filter(
+                  (r) => String(r.id) !== String(process.env.CURRENT_RUN_ID)
+                );
+                const beforeRun = runs.find((r) => r.head_sha === process.env.EVENT_BEFORE);
+                if (!beforeRun || beforeRun.conclusion !== "cancelled") return;
+                for (const r of runs) {
+                  if (r.status === "completed" && r.conclusion && r.conclusion !== "cancelled") {
+                    try {
+                      execFileSync("git", ["merge-base", "--is-ancestor", r.head_sha, "HEAD"]);
+                      console.log(r.head_sha);
+                      return;
+                    } catch {}
+                  }
+                }
+              }
+              run().catch(() => {});
+            ')
+            if [[ -n "${RECOVERED_BASE:-}" ]]; then
+              echo "Recovered base commit ${RECOVERED_BASE} (previous queued run was cancelled)."
+              BASE_REF="$RECOVERED_BASE"
+            fi
+          fi
+
           node .github/scripts/sf-delta.js \
             --base "$BASE_REF" \
             --head HEAD \
