@@ -583,6 +583,158 @@ function printSection(title, lines) {
   }
 }
 
+function renderSalesforceDetails(repoRoot, ghExe, ghAuthed, repoSlug, jobs) {
+  const validateJob = jobs.find((j) => /validate/i.test(j.name));
+  const deployJob = jobs.find((j) => /deploy/i.test(j.name));
+
+  const validateSummary =
+    validateJob && ghAuthed
+      ? parseJobSalesforceSummary(fetchJobLog(ghExe, repoSlug, validateJob.id))
+      : null;
+  const deploySummary =
+    deployJob && deployJob.conclusion !== "skipped" && ghAuthed
+      ? parseJobSalesforceSummary(fetchJobLog(ghExe, repoSlug, deployJob.id))
+      : null;
+
+  const noChanges =
+    Boolean(validateSummary && validateSummary.noChangesMsg) ||
+    Boolean(
+      deployJob &&
+      deployJob.conclusion === "skipped" &&
+      validateSummary &&
+      validateSummary.metadataRows.length === 0 &&
+      validateSummary.deltaTargets.length === 0
+    );
+
+  if (noChanges) {
+    return { rendered: false, noChanges: true };
+  }
+
+  let coverageLines = validateSummary ? validateSummary.coverageLines : [];
+  if (
+    coverageLines.length === 0 &&
+    validateSummary &&
+    validateSummary.deployId
+  ) {
+    coverageLines = fetchLocalCoverageFallback(
+      repoRoot,
+      validateSummary.deployId
+    );
+  }
+
+  printSection("Code Coverage (Classes)", coverageLines);
+
+  if (validateSummary) {
+    if (validateSummary.metadataRows.length > 0) {
+      printSection(
+        `Validated Metadata (Deploy ID: ${validateSummary.deployId || "N/A"})`,
+        validateSummary.metadataRows
+      );
+    } else if (validateSummary.deltaTargets.length > 0) {
+      printSection(
+        "Validated Metadata",
+        validateSummary.deltaTargets.map((d) => `  - ${d}`)
+      );
+    }
+    printSection(
+      "Test Results Summary",
+      validateSummary.testSummary.map((t) => `  ${t}`)
+    );
+  }
+
+  if (deploySummary) {
+    if (deploySummary.metadataRows.length > 0) {
+      printSection(
+        `Deployed Metadata (Deploy ID: ${deploySummary.deployId || "N/A"})`,
+        deploySummary.metadataRows
+      );
+    } else if (deploySummary.deltaTargets.length > 0) {
+      printSection(
+        "Deployed Metadata",
+        deploySummary.deltaTargets.map((d) => `  - ${d}`)
+      );
+    }
+  }
+
+  return { rendered: true, noChanges: false };
+}
+
+function renderSalesforceDetails(repoRoot, ghExe, ghAuthed, repoSlug, jobs) {
+  const validateJob = jobs.find((j) => /validate/i.test(j.name));
+  const deployJob = jobs.find((j) => /deploy/i.test(j.name));
+
+  const validateSummary =
+    validateJob && ghAuthed
+      ? parseJobSalesforceSummary(fetchJobLog(ghExe, repoSlug, validateJob.id))
+      : null;
+  const deploySummary =
+    deployJob && deployJob.conclusion !== "skipped" && ghAuthed
+      ? parseJobSalesforceSummary(fetchJobLog(ghExe, repoSlug, deployJob.id))
+      : null;
+
+  const noChanges =
+    Boolean(validateSummary && validateSummary.noChangesMsg) ||
+    Boolean(
+      deployJob &&
+      deployJob.conclusion === "skipped" &&
+      validateSummary &&
+      validateSummary.metadataRows.length === 0 &&
+      validateSummary.deltaTargets.length === 0
+    );
+
+  if (noChanges) {
+    return { rendered: false, noChanges: true };
+  }
+
+  let coverageLines = validateSummary ? validateSummary.coverageLines : [];
+  if (
+    coverageLines.length === 0 &&
+    validateSummary &&
+    validateSummary.deployId
+  ) {
+    coverageLines = fetchLocalCoverageFallback(
+      repoRoot,
+      validateSummary.deployId
+    );
+  }
+
+  printSection("Code Coverage (Classes)", coverageLines);
+
+  if (validateSummary) {
+    if (validateSummary.metadataRows.length > 0) {
+      printSection(
+        `Validated Metadata (Deploy ID: ${validateSummary.deployId || "N/A"})`,
+        validateSummary.metadataRows
+      );
+    } else if (validateSummary.deltaTargets.length > 0) {
+      printSection(
+        "Validated Metadata",
+        validateSummary.deltaTargets.map((d) => `  - ${d}`)
+      );
+    }
+    printSection(
+      "Test Results Summary",
+      validateSummary.testSummary.map((t) => `  ${t}`)
+    );
+  }
+
+  if (deploySummary) {
+    if (deploySummary.metadataRows.length > 0) {
+      printSection(
+        `Deployed Metadata (Deploy ID: ${deploySummary.deployId || "N/A"})`,
+        deploySummary.metadataRows
+      );
+    } else if (deploySummary.deltaTargets.length > 0) {
+      printSection(
+        "Deployed Metadata",
+        deploySummary.deltaTargets.map((d) => `  - ${d}`)
+      );
+    }
+  }
+
+  return { rendered: true, noChanges: false };
+}
+
 async function watchMode(repoRoot, targetSha) {
   const commitMsg = runCmd(
     "git",
@@ -613,12 +765,14 @@ async function watchMode(repoRoot, targetSha) {
 
   let matchedRun = null;
   let latestRun = null;
+  let recentRuns = [];
 
   for (let attempt = 1; attempt <= DEFAULT_POLL_ATTEMPTS; attempt++) {
     const runs = ghAuthed
       ? fetchRunsWithGh(ghExe, repoSlug)
       : await fetchRunsWithHttp(repoSlug);
     if (Array.isArray(runs) && runs.length > 0) {
+      recentRuns = runs;
       latestRun = runs[0];
       matchedRun =
         runs.find((r) => targetSha && r.head_sha === targetSha) || null;
@@ -680,64 +834,57 @@ async function watchMode(repoRoot, targetSha) {
     console.log(`${renderProgressBar(pct)}  ${label}`);
   }
 
-  const validateJob = currentJobs.find((j) => /validate/i.test(j.name));
-  const deployJob = currentJobs.find((j) => /deploy/i.test(j.name));
+  const outcome = renderSalesforceDetails(
+    repoRoot,
+    ghExe,
+    ghAuthed,
+    repoSlug,
+    currentJobs
+  );
 
-  const validateSummary =
-    validateJob && ghAuthed
-      ? parseJobSalesforceSummary(fetchJobLog(ghExe, repoSlug, validateJob.id))
-      : null;
-  const deploySummary =
-    deployJob && deployJob.conclusion !== "skipped" && ghAuthed
-      ? parseJobSalesforceSummary(fetchJobLog(ghExe, repoSlug, deployJob.id))
-      : null;
+  if (outcome.noChanges) {
+    console.log(
+      `\nNo Salesforce metadata changes in commit ${String(initialRun.head_sha || targetSha).slice(0, 7)} (deployment skipped for this commit).`
+    );
 
-  if (validateSummary && validateSummary.noChangesMsg) {
-    console.log(`\n${validateSummary.noChangesMsg}`);
-  } else {
-    let coverageLines = validateSummary ? validateSummary.coverageLines : [];
-    if (
-      coverageLines.length === 0 &&
-      validateSummary &&
-      validateSummary.deployId
-    ) {
-      coverageLines = fetchLocalCoverageFallback(
-        repoRoot,
-        validateSummary.deployId
+    if (ghAuthed && Array.isArray(recentRuns)) {
+      const cancelledRun = recentRuns.find(
+        (r) => r.id !== initialRun.id && r.conclusion === "cancelled"
       );
-    }
-
-    printSection("Code Coverage (Classes)", coverageLines);
-
-    if (validateSummary) {
-      if (validateSummary.metadataRows.length > 0) {
-        printSection(
-          `Validated Metadata (Deploy ID: ${validateSummary.deployId || "N/A"})`,
-          validateSummary.metadataRows
-        );
-      } else if (validateSummary.deltaTargets.length > 0) {
-        printSection(
-          "Validated Metadata",
-          validateSummary.deltaTargets.map((d) => `  - ${d}`)
+      if (cancelledRun) {
+        console.log(
+          `Note: Earlier run ${cancelledRun.id} (${cancelledRun.display_title}) was cancelled in queue.`
         );
       }
-      printSection(
-        "Test Results Summary",
-        validateSummary.testSummary.map((t) => `  ${t}`)
-      );
-    }
 
-    if (deploySummary) {
-      if (deploySummary.metadataRows.length > 0) {
-        printSection(
-          `Deployed Metadata (Deploy ID: ${deploySummary.deployId || "N/A"})`,
-          deploySummary.metadataRows
+      for (const prev of recentRuns) {
+        if (
+          prev.id === initialRun.id ||
+          prev.status !== "completed" ||
+          prev.conclusion === "cancelled"
+        ) {
+          continue;
+        }
+        const prevDetails = await fetchRunDetails(ghExe, repoSlug, prev.id);
+        if (!prevDetails) {
+          continue;
+        }
+        const prevDeployJob = prevDetails.jobs.find((j) =>
+          /deploy/i.test(j.name)
         );
-      } else if (deploySummary.deltaTargets.length > 0) {
-        printSection(
-          "Deployed Metadata",
-          deploySummary.deltaTargets.map((d) => `  - ${d}`)
-        );
+        if (prevDeployJob && prevDeployJob.conclusion !== "skipped") {
+          console.log(
+            `\nLatest Salesforce Validate & Deploy (Run ${prev.id} — ${prev.display_title}):`
+          );
+          renderSalesforceDetails(
+            repoRoot,
+            ghExe,
+            ghAuthed,
+            repoSlug,
+            prevDetails.jobs
+          );
+          break;
+        }
       }
     }
   }
