@@ -518,8 +518,22 @@ async function launcherMode() {
     !process.env.TERM_PROGRAM;
 
   if (isVsCodeGuiGit) {
+    const gitDirRes = runCmd("git", ["rev-parse", "--git-dir"], {
+      cwd: repoRoot
+    });
+    if (gitDirRes.status === 0 && gitDirRes.stdout) {
+      const gitDir = path.isAbsolute(gitDirRes.stdout)
+        ? gitDirRes.stdout
+        : path.resolve(repoRoot, gitDirRes.stdout);
+      const triggerPath = path.join(gitDir, "main-cicd-watch.json");
+      fs.writeFileSync(
+        triggerPath,
+        JSON.stringify({ sha: headSha, timestamp: Date.now() }),
+        "utf8"
+      );
+    }
     console.log(
-      "Git: Pulled 'main'. Run 'npm run cicd:watch' in the VS Code terminal to view Validate & Deploy progress."
+      "Git: Pulled 'main' -> signaled VS Code 'Main CI/CD' terminal."
     );
     return;
   }
