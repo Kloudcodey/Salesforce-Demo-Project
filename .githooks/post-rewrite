@@ -1,0 +1,8 @@
+#!/bin/sh
+
+if [ "${1:-}" != "rebase" ]; then
+  exit 0
+fi
+
+REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+exec sh "$REPO_ROOT/.githooks/post-merge" 0
