@@ -19,13 +19,15 @@ function toArray(value) {
  * @param {string[]} argv
  */
 function parseArgs(argv) {
-  const opts = { file: "", title: "Salesforce Deployment" };
+  const opts = { file: "", title: "Salesforce Deployment", quiet: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--file" && i + 1 < argv.length) {
       opts.file = argv[++i];
     } else if (arg === "--title" && i + 1 < argv.length) {
       opts.title = argv[++i];
+    } else if (arg === "--quiet") {
+      opts.quiet = true;
     }
   }
   return opts;
@@ -86,7 +88,7 @@ function writeStepSummary(markdown) {
 }
 
 function main() {
-  const { file, title } = parseArgs(process.argv.slice(2));
+  const { file, title, quiet } = parseArgs(process.argv.slice(2));
   if (!file || !fs.existsSync(file)) {
     console.error(`Result file not found: ${file}`);
     process.exit(1);
@@ -137,53 +139,55 @@ function main() {
     error_message: cliMessage
   });
 
-  console.log(`=== ${title} ===`);
-  console.log(`Status     : ${deployStatus} (success=${succeeded})`);
-  if (jobId) {
-    console.log(`Deploy ID  : ${jobId}`);
-  }
-  console.log(
-    `Components : ${compDeployed}/${compTotal} (errors: ${compErrors})`
-  );
-  console.log(
-    `Apex Tests : ${testsCompleted}/${testsTotal} (failures: ${testErrors})`
-  );
-  if (deployUrl) {
-    console.log(`Deploy URL : ${deployUrl}`);
-  }
-  if (cliMessage && !succeeded) {
-    console.error(`Error      : ${cliMessage}`);
-  }
-
-  const componentFailures = toArray(details.componentFailures);
-  if (componentFailures.length > 0) {
-    console.error("\nComponent Failures:");
-    for (const f of componentFailures) {
-      const loc = f.lineNumber
-        ? ` (line ${f.lineNumber}, col ${f.columnNumber || 0})`
-        : "";
-      console.error(
-        `  - [${f.componentType || "Metadata"}] ${f.fullName || f.fileName || "Unknown"}${loc}: ${f.problem}`
-      );
+  if (!quiet) {
+    console.log(`=== ${title} ===`);
+    console.log(`Status     : ${deployStatus} (success=${succeeded})`);
+    if (jobId) {
+      console.log(`Deploy ID  : ${jobId}`);
     }
-  }
+    console.log(
+      `Components : ${compDeployed}/${compTotal} (errors: ${compErrors})`
+    );
+    console.log(
+      `Apex Tests : ${testsCompleted}/${testsTotal} (failures: ${testErrors})`
+    );
+    if (deployUrl) {
+      console.log(`Deploy URL : ${deployUrl}`);
+    }
+    if (cliMessage && !succeeded) {
+      console.error(`Error      : ${cliMessage}`);
+    }
 
-  const testFailures = toArray(runTest.failures);
-  if (testFailures.length > 0) {
-    console.error("\nApex Test Failures:");
-    for (const t of testFailures) {
-      console.error(`  - ${t.name}.${t.methodName}: ${t.message}`);
-      if (t.stackTrace) {
-        console.error(`    ${t.stackTrace}`);
+    const componentFailures = toArray(details.componentFailures);
+    if (componentFailures.length > 0) {
+      console.error("\nComponent Failures:");
+      for (const f of componentFailures) {
+        const loc = f.lineNumber
+          ? ` (line ${f.lineNumber}, col ${f.columnNumber || 0})`
+          : "";
+        console.error(
+          `  - [${f.componentType || "Metadata"}] ${f.fullName || f.fileName || "Unknown"}${loc}: ${f.problem}`
+        );
       }
     }
-  }
 
-  const coverageWarnings = toArray(runTest.codeCoverageWarnings);
-  if (coverageWarnings.length > 0) {
-    console.warn("\nCode Coverage Warnings:");
-    for (const w of coverageWarnings) {
-      console.warn(`  - ${w.name || "Org"}: ${w.message}`);
+    const testFailures = toArray(runTest.failures);
+    if (testFailures.length > 0) {
+      console.error("\nApex Test Failures:");
+      for (const t of testFailures) {
+        console.error(`  - ${t.name}.${t.methodName}: ${t.message}`);
+        if (t.stackTrace) {
+          console.error(`    ${t.stackTrace}`);
+        }
+      }
+    }
+
+    const coverageWarnings = toArray(runTest.codeCoverageWarnings);
+    if (coverageWarnings.length > 0) {
+      console.warn("\nCode Coverage Warnings:");
+      for (const w of coverageWarnings) {
+        console.warn(`  - ${w.name || "Org"}: ${w.message}`);
+      }
     }
   }
 

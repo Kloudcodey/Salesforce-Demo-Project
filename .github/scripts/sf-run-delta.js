@@ -3,17 +3,17 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { spawn, spawnSync } = require("node:child_process");
 
 /**
- * Parse CLI arguments: --mode <validate|deploy> --plan <path> --out <path> [--org <alias>] [--wait <min>] [--dry-run]
+ * Parse CLI arguments: --mode <validate|deploy> --plan <path> [--report-out <path>] [--org <alias>] [--wait <min>] [--dry-run]
  * @param {string[]} argv
  */
 function parseArgs(argv) {
   const opts = {
     mode: "validate",
     plan: "",
-    out: "",
+    reportOut: "",
     org: "DemoProduction",
     wait: "30",
     dryRun: false
@@ -24,8 +24,11 @@ function parseArgs(argv) {
       opts.mode = argv[++i];
     } else if (arg === "--plan" && i + 1 < argv.length) {
       opts.plan = argv[++i];
-    } else if (arg === "--out" && i + 1 < argv.length) {
-      opts.out = argv[++i];
+    } else if (
+      (arg === "--report-out" || arg === "--out") &&
+      i + 1 < argv.length
+    ) {
+      opts.reportOut = argv[++i];
     } else if (arg === "--org" && i + 1 < argv.length) {
       opts.org = argv[++i];
     } else if (arg === "--wait" && i + 1 < argv.length) {
@@ -38,15 +41,48 @@ function parseArgs(argv) {
 }
 
 /**
- * Invoke `sf` cross-platform (Windows uses shell for sf.cmd).
+ * Invoke `sf` synchronously (cross-platform).
  * @param {string[]} args
  * @param {import("node:child_process").SpawnSyncOptions} options
  */
-function runSf(args, options = {}) {
+function runSfSync(args, options = {}) {
   return spawnSync("sf", args, {
     shell: process.platform === "win32",
     encoding: "utf8",
     ...options
+  });
+}
+
+/**
+ * Stream `sf` output live to the console while capturing stdout+stderr for parsing Deploy ID.
+ * @param {string[]} args
+ * @returns {Promise<{ status: number, output: string }>}
+ */
+function runSfStreaming(args) {
+  return new Promise((resolve) => {
+    const child = spawn("sf", args, {
+      shell: process.platform === "win32",
+      stdio: ["inherit", "pipe", "pipe"]
+    });
+
+    let output = "";
+    child.stdout.on("data", (chunk) => {
+      const text = chunk.toString("utf8");
+      output += text;
+      process.stdout.write(text);
+    });
+    child.stderr.on("data", (chunk) => {
+      const text = chunk.toString("utf8");
+      output += text;
+      process.stderr.write(text);
+    });
+    child.on("close", (code) => {
+      resolve({ status: code ?? 1, output });
+    });
+    child.on("error", (err) => {
+      console.error(err.message);
+      resolve({ status: 1, output });
+    });
   });
 }
 
@@ -64,11 +100,8 @@ function getApiVersion() {
 }
 
 /**
- * Generate destructiveChangesPost.xml (and an empty package.xml when there are no sourceDirs)
+ * Generate destructiveChangesPost.xml (and an empty package.xml when there are no targetSpecs)
  * by temporarily checking out the base commit in a detached worktree.
- * @param {{ baseSha: string | null, deletedPaths: string[], sourceDirs: string[] }} plan
- * @param {string} workRoot
- * @returns {{ manifestPath: string | null, destructivePath: string | null }}
  */
 function buildDestructiveManifests(plan, workRoot) {
   if (!plan.deletedPaths || plan.deletedPaths.length === 0 || !plan.baseSha) {
@@ -105,7 +138,7 @@ function buildDestructiveManifests(plan, workRoot) {
       }
     }
 
-    const genRes = runSf(genArgs);
+    const genRes = runSfSync(genArgs);
     if (genRes.status !== 0) {
       throw new Error(
         `sf project generate manifest failed: ${genRes.stderr || genRes.stdout}`
@@ -123,7 +156,10 @@ function buildDestructiveManifests(plan, workRoot) {
     : null;
 
   let manifestPath = null;
-  if (destructivePath && (!plan.sourceDirs || plan.sourceDirs.length === 0)) {
+  const hasTargets =
+    (plan.targetSpecs && plan.targetSpecs.length > 0) ||
+    (plan.sourceDirs && plan.sourceDirs.length > 0);
+  if (destructivePath && !hasTargets) {
     const emptyPkg = path.join(manifestDir, "package.xml");
     fs.writeFileSync(
       emptyPkg,
@@ -142,7 +178,21 @@ function buildDestructiveManifests(plan, workRoot) {
   return { manifestPath, destructivePath };
 }
 
-function main() {
+/**
+ * Extract the Salesforce Deploy ID (0Af...) from human-readable `sf` CLI output.
+ * @param {string} text
+ * @returns {string}
+ */
+function extractDeployId(text) {
+  const match =
+    text.match(/Deploy ID:\s*(0Af[A-Za-z0-9]+)/i) ||
+    text.match(
+      /Successfully validated the deployment\s*\((0Af[A-Za-z0-9]+)\)/i
+    );
+  return match ? match[1] : "";
+}
+
+async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (!opts.plan || !fs.existsSync(opts.plan)) {
     console.error(`Delta plan file not found: ${opts.plan}`);
@@ -155,21 +205,8 @@ function main() {
     process.exit(0);
   }
 
-  const subcommand = opts.mode === "deploy" ? "start" : "validate";
-  const sfArgs = [
-    "project",
-    "deploy",
-    subcommand,
-    "--target-org",
-    opts.org,
-    "--wait",
-    opts.wait,
-    "--json"
-  ];
-
-  for (const dir of plan.sourceDirs || []) {
-    sfArgs.push("--source-dir", dir);
-  }
+  const targetSpecs = Array.isArray(plan.targetSpecs) ? plan.targetSpecs : [];
+  const isDeploy = opts.mode === "deploy";
 
   const workRoot = fs.mkdtempSync(path.join(os.tmpdir(), "sf-delta-"));
   try {
@@ -177,17 +214,43 @@ function main() {
       plan,
       workRoot
     );
-    if (manifestPath) {
-      sfArgs.push("--manifest", manifestPath);
-    }
-    if (destructivePath) {
-      sfArgs.push("--post-destructive-changes", destructivePath);
-    }
 
-    if (plan.testClasses && plan.testClasses.length > 0) {
-      sfArgs.push("--test-level", "RunSpecifiedTests");
-      for (const cls of plan.testClasses) {
-        sfArgs.push("--tests", cls);
+    let sfArgs;
+    if (targetSpecs.length > 0) {
+      // Standard project command: `sf validate <targets...>` / `sf deploy <targets...>`
+      sfArgs = [
+        isDeploy ? "deploy" : "validate",
+        ...targetSpecs,
+        "--target-org",
+        opts.org,
+        "--wait",
+        opts.wait
+      ];
+      if (destructivePath) {
+        sfArgs.push("--post-destructive-changes", destructivePath);
+      }
+    } else {
+      // Deletions-only fallback (no added/modified targets)
+      sfArgs = [
+        "project",
+        "deploy",
+        isDeploy ? "start" : "validate",
+        "--target-org",
+        opts.org,
+        "--wait",
+        opts.wait
+      ];
+      if (manifestPath) {
+        sfArgs.push("--manifest", manifestPath);
+      }
+      if (destructivePath) {
+        sfArgs.push("--post-destructive-changes", destructivePath);
+      }
+      if (!isDeploy && plan.testClasses && plan.testClasses.length > 0) {
+        sfArgs.push("--test-level", "RunSpecifiedTests");
+        for (const cls of plan.testClasses) {
+          sfArgs.push("--tests", cls);
+        }
       }
     }
 
@@ -196,16 +259,46 @@ function main() {
       process.exit(0);
     }
 
-    const res = runSf(sfArgs, { maxBuffer: 50 * 1024 * 1024 });
-    const output = res.stdout || res.stderr || "";
-    if (opts.out) {
-      fs.mkdirSync(path.dirname(path.resolve(opts.out)), { recursive: true });
-      fs.writeFileSync(opts.out, output, "utf8");
-    } else {
-      process.stdout.write(output);
+    console.log(`> sf ${sfArgs.join(" ")}`);
+    const { status, output } = await runSfStreaming(sfArgs);
+
+    const deployId = extractDeployId(output);
+    if (opts.reportOut) {
+      fs.mkdirSync(path.dirname(path.resolve(opts.reportOut)), {
+        recursive: true
+      });
+      if (deployId) {
+        const reportRes = runSfSync([
+          "project",
+          "deploy",
+          "report",
+          "--job-id",
+          deployId,
+          "--target-org",
+          opts.org,
+          "--json"
+        ]);
+        if (reportRes.stdout) {
+          fs.writeFileSync(opts.reportOut, reportRes.stdout, "utf8");
+        }
+      } else {
+        fs.writeFileSync(
+          opts.reportOut,
+          JSON.stringify({
+            status: status === 0 ? 0 : 1,
+            message: status === 0 ? "" : "Salesforce CLI command failed.",
+            result: {
+              id: "",
+              status: status === 0 ? "Succeeded" : "Failed",
+              success: status === 0
+            }
+          }),
+          "utf8"
+        );
+      }
     }
 
-    process.exit(res.status ?? 1);
+    process.exit(status);
   } finally {
     fs.rmSync(workRoot, { recursive: true, force: true });
   }

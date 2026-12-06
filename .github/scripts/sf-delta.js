@@ -176,6 +176,44 @@ function resolveDeployTarget(repoRelPath) {
 }
 
 /**
+ * Convert a deployable path under force-app/main/default/ to a `<folder>:<name>`
+ * target spec understood by `sf validate` and `sf deploy`.
+ * @param {string} targetPath
+ * @returns {string}
+ */
+function toTargetSpec(targetPath) {
+  const normalized = targetPath.replace(/\\/g, "/");
+  const sub = normalized.startsWith(SOURCE_PREFIX)
+    ? normalized.slice(SOURCE_PREFIX.length)
+    : normalized;
+  const slashIdx = sub.indexOf("/");
+  if (slashIdx <= 0) {
+    return sub;
+  }
+  const folder = sub.slice(0, slashIdx);
+  let rest = sub.slice(slashIdx + 1);
+
+  if (!BUNDLE_FOLDERS.has(folder) && !rest.includes(".")) {
+    return `${folder}:${rest}`;
+  }
+
+  if (rest.endsWith("-meta.xml")) {
+    rest = rest.slice(0, -"-meta.xml".length);
+    const lastSlash = rest.lastIndexOf("/");
+    const lastDot = rest.lastIndexOf(".");
+    if (lastDot > lastSlash) {
+      rest = rest.slice(0, lastDot);
+    }
+  } else if (
+    /\.(cls|trigger|page|component|email|resource|asset|labels)$/i.test(rest)
+  ) {
+    rest = rest.replace(/\.[^.]+$/, "");
+  }
+
+  return `${folder}:${rest}`;
+}
+
+/**
  * Parse `git diff --name-status --no-renames -z` output into status/path entries.
  * @param {string | null} baseSha
  * @param {string} headSha
@@ -261,10 +299,12 @@ function main() {
     }
   }
 
+  const sortedSourceDirs = Array.from(sourceDirs).sort();
   const plan = {
     baseSha,
     headSha,
-    sourceDirs: Array.from(sourceDirs).sort(),
+    sourceDirs: sortedSourceDirs,
+    targetSpecs: sortedSourceDirs.map(toTargetSpec),
     deletedPaths: Array.from(deletedPaths).sort(),
     testClasses: findRepoTestClasses(),
     changedFiles: deployableEntries

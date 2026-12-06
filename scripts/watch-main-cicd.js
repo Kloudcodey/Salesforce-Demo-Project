@@ -255,6 +255,73 @@ function printJobsTable(jobs) {
   }
 }
 
+/**
+ * Extract clean `sf validate` / `sf deploy` output from a GitHub Actions job log.
+ * @param {string} rawLog
+ * @returns {string}
+ */
+function extractSfOutputFromJobLog(rawLog) {
+  const lines = (rawLog || "").split(/\r?\n/);
+  const captured = [];
+  let capturing = false;
+
+  for (const rawLine of lines) {
+    const line = rawLine.replace(
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\s?/,
+      ""
+    );
+
+    if (!capturing) {
+      if (
+        /^>\s*sf\s+(validate|deploy|project)\b/.test(line) ||
+        /^Validating Deployment of\b/.test(line) ||
+        /^Deploying\s+v\d+\.\d+\s+metadata\b/.test(line) ||
+        /^Running Quick Deploy\b/.test(line)
+      ) {
+        capturing = true;
+        captured.push(line);
+      }
+      continue;
+    }
+
+    if (
+      line.startsWith("##[group]Post ") ||
+      line.startsWith("##[group]Complete job") ||
+      line.startsWith("Post job cleanup.")
+    ) {
+      break;
+    }
+
+    if (line.startsWith("##[")) {
+      continue;
+    }
+    captured.push(line);
+  }
+
+  return captured.join("\n").trim();
+}
+
+function printJobSfLogs(ghExe, repoSlug, jobs) {
+  if (!ghExe || !isGhAuthenticated(ghExe) || !Array.isArray(jobs)) {
+    return;
+  }
+  for (const job of jobs) {
+    const res = runCmd(
+      ghExe,
+      ["api", `repos/${repoSlug}/actions/jobs/${job.id}/logs`],
+      { maxBuffer: 20 * 1024 * 1024 }
+    );
+    if (res.status !== 0 || !res.stdout) {
+      continue;
+    }
+    const sfOutput = extractSfOutputFromJobLog(res.stdout);
+    if (sfOutput) {
+      console.log(`\n=== ${job.name} ===`);
+      console.log(sfOutput);
+    }
+  }
+}
+
 async function fetchRunDetails(ghExe, repoSlug, runId) {
   if (ghExe && isGhAuthenticated(ghExe)) {
     const runRes = runCmd(ghExe, [
@@ -449,7 +516,8 @@ async function watchMode(repoRoot, targetSha) {
       `Final Status : ${(r.conclusion || r.status || "unknown").toUpperCase()}`
     );
     printJobsTable(finalDetails.jobs);
-    console.log(`Details URL  : ${r.html_url}`);
+    printJobSfLogs(ghExe, repoSlug, finalDetails.jobs);
+    console.log(`\nDetails URL  : ${r.html_url}`);
 
     if (r.conclusion && r.conclusion !== "success" && ghAuthed) {
       console.log("\nFailed Step Logs:");
