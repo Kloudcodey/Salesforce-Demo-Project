@@ -319,10 +319,25 @@ function parseJobSalesforceSummary(rawLog) {
   const coverageLines = [];
   const testSummary = [];
   const deltaTargets = [];
+  const stages = [];
+  let currentStage = null;
   let deployId = "";
   let statusLine = "";
   let elapsed = "";
   let noChangesMsg = "";
+
+  const ensureStage = (title = "") => {
+    if (!currentStage) {
+      currentStage = {
+        title,
+        deployId: "",
+        metadataRows: [],
+        testSummary: []
+      };
+      stages.push(currentStage);
+    }
+    return currentStage;
+  };
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -332,11 +347,25 @@ function parseJobSalesforceSummary(rawLog) {
       noChangesMsg = trimmed;
     }
 
+    const stageMatch = trimmed.match(/^===\s*(Stage\s+\d+:\s*[^=]+?)\s*===$/i);
+    if (stageMatch) {
+      currentStage = {
+        title: stageMatch[1].trim(),
+        deployId: "",
+        metadataRows: [],
+        testSummary: []
+      };
+      stages.push(currentStage);
+      continue;
+    }
+
     if (/^Changed Metadata Targets\s*\(/i.test(trimmed)) {
       for (let j = i + 1; j < lines.length; j++) {
         const t = lines[j].trim();
-        if (t.startsWith("+ ")) {
-          deltaTargets.push(t.slice(2).trim());
+        if (t.startsWith("+ ") || t.startsWith("Stage ")) {
+          if (t.startsWith("+ ")) {
+            deltaTargets.push(t.slice(2).trim());
+          }
         } else {
           break;
         }
@@ -346,6 +375,9 @@ function parseJobSalesforceSummary(rawLog) {
     const deployIdMatch = trimmed.match(/^Deploy ID:\s*(0Af[A-Za-z0-9]+)/i);
     if (deployIdMatch) {
       deployId = deployIdMatch[1];
+      if (currentStage) {
+        currentStage.deployId = deployIdMatch[1];
+      }
     }
     if (/^Status:\s*/i.test(trimmed)) {
       statusLine = trimmed.replace(/^Status:\s*/i, "");
@@ -356,6 +388,7 @@ function parseJobSalesforceSummary(rawLog) {
 
     // Capture Validated Source / Deployed Source table
     if (/^(Validated Source|Deployed Source)$/i.test(trimmed)) {
+      const stageRef = currentStage ? ensureStage(currentStage.title) : null;
       let j = i + 1;
       while (j < lines.length) {
         const tblLine = lines[j];
@@ -363,18 +396,25 @@ function parseJobSalesforceSummary(rawLog) {
           break;
         }
         metadataRows.push(tblLine);
+        if (stageRef) {
+          stageRef.metadataRows.push(tblLine);
+        }
         j++;
       }
     }
 
     // Capture Test Results Summary
     if (/^Test Results Summary$/i.test(trimmed)) {
+      const stageRef = currentStage ? ensureStage(currentStage.title) : null;
       for (let j = i + 1; j < lines.length; j++) {
         const sLine = lines[j].trim();
         if (!sLine) {
           break;
         }
         testSummary.push(sLine);
+        if (stageRef) {
+          stageRef.testSummary.push(sLine);
+        }
       }
     }
 
@@ -407,6 +447,7 @@ function parseJobSalesforceSummary(rawLog) {
     testSummary,
     coverageLines,
     deltaTargets,
+    stages,
     noChangesMsg
   };
 }
@@ -625,25 +666,51 @@ function renderSalesforceDetails(repoRoot, ghExe, ghAuthed, repoSlug, jobs) {
   printSection("Code Coverage (Classes)", coverageLines);
 
   if (validateSummary) {
-    if (validateSummary.metadataRows.length > 0) {
+    if (validateSummary.stages && validateSummary.stages.length > 0) {
+      for (const st of validateSummary.stages) {
+        if (st.metadataRows.length > 0) {
+          printSection(
+            `Validated Metadata — ${st.title} (Deploy ID: ${st.deployId || "N/A"})`,
+            st.metadataRows
+          );
+        }
+        if (st.testSummary.length > 0) {
+          printSection(
+            `Test Results Summary — ${st.title}`,
+            st.testSummary.map((t) => `  ${t}`)
+          );
+        }
+      }
+    } else {
+      if (validateSummary.metadataRows.length > 0) {
+        printSection(
+          `Validated Metadata (Deploy ID: ${validateSummary.deployId || "N/A"})`,
+          validateSummary.metadataRows
+        );
+      } else if (validateSummary.deltaTargets.length > 0) {
+        printSection(
+          "Validated Metadata",
+          validateSummary.deltaTargets.map((d) => `  - ${d}`)
+        );
+      }
       printSection(
-        `Validated Metadata (Deploy ID: ${validateSummary.deployId || "N/A"})`,
-        validateSummary.metadataRows
-      );
-    } else if (validateSummary.deltaTargets.length > 0) {
-      printSection(
-        "Validated Metadata",
-        validateSummary.deltaTargets.map((d) => `  - ${d}`)
+        "Test Results Summary",
+        validateSummary.testSummary.map((t) => `  ${t}`)
       );
     }
-    printSection(
-      "Test Results Summary",
-      validateSummary.testSummary.map((t) => `  ${t}`)
-    );
   }
 
   if (deploySummary) {
-    if (deploySummary.metadataRows.length > 0) {
+    if (deploySummary.stages && deploySummary.stages.length > 0) {
+      for (const st of deploySummary.stages) {
+        if (st.metadataRows.length > 0) {
+          printSection(
+            `Deployed Metadata — ${st.title} (Deploy ID: ${st.deployId || "N/A"})`,
+            st.metadataRows
+          );
+        }
+      }
+    } else if (deploySummary.metadataRows.length > 0) {
       printSection(
         `Deployed Metadata (Deploy ID: ${deploySummary.deployId || "N/A"})`,
         deploySummary.metadataRows

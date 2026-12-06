@@ -213,6 +213,130 @@ function toTargetSpec(targetPath) {
   return `${folder}:${rest}`;
 }
 
+const STAGE_DEFINITIONS = [
+  { stage: 1, name: "Object and its fields" },
+  { stage: 2, name: "Permission Set" },
+  { stage: 3, name: "Apex classes" },
+  { stage: 4, name: "LWC, VF page, Aura Component" },
+  { stage: 5, name: "Page Layout" },
+  { stage: 6, name: "Lightning Page Layout" },
+  { stage: 7, name: "Others" }
+];
+
+const OTHERS_FOLDER_ORDER = [
+  "labels",
+  "staticresources",
+  "globalvaluesets",
+  "standardvaluesets",
+  "custommetadata",
+  "tabs",
+  "quickactions",
+  "flows",
+  "flowdefinitions",
+  "workflows",
+  "approvalprocesses",
+  "email",
+  "reports",
+  "dashboards",
+  "applications",
+  "contentassets",
+  "custompermissions",
+  "permissionsetgroups",
+  "roles",
+  "groups",
+  "queues",
+  "sharingrules",
+  "profiles"
+];
+
+/**
+ * Determine which of the 7 sequential pipeline stages a source path belongs to.
+ * @param {string} targetPath
+ * @returns {{ stage: number, folder: string }}
+ */
+function classifyStage(targetPath) {
+  const normalized = targetPath.replace(/\\/g, "/");
+  const sub = normalized.startsWith(SOURCE_PREFIX)
+    ? normalized.slice(SOURCE_PREFIX.length)
+    : normalized;
+  const folder = (sub.split("/")[0] || "").toLowerCase();
+
+  if (folder === "objects") return { stage: 1, folder };
+  if (folder === "permissionsets") return { stage: 2, folder };
+  if (folder === "classes" || folder === "triggers") {
+    return { stage: 3, folder };
+  }
+  if (
+    folder === "lwc" ||
+    folder === "pages" ||
+    folder === "components" ||
+    folder === "aura"
+  ) {
+    return { stage: 4, folder };
+  }
+  if (folder === "layouts") return { stage: 5, folder };
+  if (folder === "flexipages") return { stage: 6, folder };
+  return { stage: 7, folder };
+}
+
+/**
+ * Group sourceDirs and targetSpecs into the ordered 7-stage pipeline.
+ * @param {string[]} sourceDirs
+ */
+function buildStages(sourceDirs) {
+  const buckets = new Map(
+    STAGE_DEFINITIONS.map((def) => [
+      def.stage,
+      { stage: def.stage, name: def.name, items: [] }
+    ])
+  );
+
+  for (const dir of sourceDirs) {
+    const { stage, folder } = classifyStage(dir);
+    buckets.get(stage).items.push({
+      sourceDir: dir,
+      targetSpec: toTargetSpec(dir),
+      folder
+    });
+  }
+
+  // Stage 1: standard objects before custom (*__*), .object-meta.xml before sub-metadata
+  const stage1 = buckets.get(1).items;
+  stage1.sort((a, b) => {
+    const aObj = a.sourceDir.slice(SOURCE_PREFIX.length).split("/")[1] || "";
+    const bObj = b.sourceDir.slice(SOURCE_PREFIX.length).split("/")[1] || "";
+    const aCustom = aObj.includes("__") ? 1 : 0;
+    const bCustom = bObj.includes("__") ? 1 : 0;
+    if (aCustom !== bCustom) return aCustom - bCustom;
+    if (aObj !== bObj) return aObj.localeCompare(bObj);
+    const aMeta = a.sourceDir.endsWith(".object-meta.xml") ? 0 : 1;
+    const bMeta = b.sourceDir.endsWith(".object-meta.xml") ? 0 : 1;
+    if (aMeta !== bMeta) return aMeta - bMeta;
+    return a.sourceDir.localeCompare(b.sourceDir);
+  });
+
+  // Stage 7: dependency folder order
+  const stage7 = buckets.get(7).items;
+  stage7.sort((a, b) => {
+    const ai = OTHERS_FOLDER_ORDER.indexOf(a.folder);
+    const bi = OTHERS_FOLDER_ORDER.indexOf(b.folder);
+    const aRank = ai >= 0 ? ai : OTHERS_FOLDER_ORDER.length;
+    const bRank = bi >= 0 ? bi : OTHERS_FOLDER_ORDER.length;
+    if (aRank !== bRank) return aRank - bRank;
+    return a.sourceDir.localeCompare(b.sourceDir);
+  });
+
+  return STAGE_DEFINITIONS.map((def) => {
+    const entry = buckets.get(def.stage);
+    return {
+      stage: entry.stage,
+      name: entry.name,
+      sourceDirs: entry.items.map((x) => x.sourceDir),
+      targetSpecs: entry.items.map((x) => x.targetSpec)
+    };
+  });
+}
+
 /**
  * Parse `git diff --name-status --no-renames -z` output into status/path entries.
  * @param {string | null} baseSha
@@ -300,11 +424,13 @@ function main() {
   }
 
   const sortedSourceDirs = Array.from(sourceDirs).sort();
+  const stages = buildStages(sortedSourceDirs);
   const plan = {
     baseSha,
     headSha,
     sourceDirs: sortedSourceDirs,
     targetSpecs: sortedSourceDirs.map(toTargetSpec),
+    stages,
     deletedPaths: Array.from(deletedPaths).sort(),
     testClasses: findRepoTestClasses(),
     changedFiles: deployableEntries
@@ -329,8 +455,13 @@ function main() {
   console.log(`Base Commit : ${baseSha || "(initial commit)"}`);
   console.log(`Head Commit : ${headSha}`);
   console.log(`Changed Metadata Targets (${plan.sourceDirs.length}):`);
-  for (const d of plan.sourceDirs) {
-    console.log(`  + ${d}`);
+  for (const st of plan.stages) {
+    if (st.targetSpecs.length > 0) {
+      console.log(`  Stage ${st.stage} (${st.name}):`);
+      for (const d of st.sourceDirs) {
+        console.log(`    + ${d}`);
+      }
+    }
   }
   console.log(`Deleted Metadata Files (${plan.deletedPaths.length}):`);
   for (const d of plan.deletedPaths) {

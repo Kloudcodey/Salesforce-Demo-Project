@@ -15,7 +15,7 @@ function toArray(value) {
 }
 
 /**
- * Parse CLI arguments: --file <path> [--title <label>] [--require-id]
+ * Parse CLI arguments: --file <path> [--title <label>] [--quiet]
  * @param {string[]} argv
  */
 function parseArgs(argv) {
@@ -33,11 +33,6 @@ function parseArgs(argv) {
   return opts;
 }
 
-/**
- * Extract the JSON payload from Salesforce CLI output (tolerating leading/trailing non-JSON lines).
- * @param {string} raw
- * @returns {Record<string, unknown>}
- */
 function parseSfJson(raw) {
   const trimmed = (raw || "").trim();
   if (!trimmed) {
@@ -57,10 +52,6 @@ function parseSfJson(raw) {
   }
 }
 
-/**
- * Append key=value outputs to GITHUB_OUTPUT safely.
- * @param {Record<string, string>} outputs
- */
 function writeGithubOutputs(outputs) {
   const outPath = process.env.GITHUB_OUTPUT;
   if (!outPath) {
@@ -75,10 +66,6 @@ function writeGithubOutputs(outputs) {
   fs.appendFileSync(outPath, `${lines.join("\n")}\n`, "utf8");
 }
 
-/**
- * Append markdown summary to GITHUB_STEP_SUMMARY if available.
- * @param {string} markdown
- */
 function writeStepSummary(markdown) {
   const summaryPath = process.env.GITHUB_STEP_SUMMARY;
   if (!summaryPath) {
@@ -87,22 +74,12 @@ function writeStepSummary(markdown) {
   fs.appendFileSync(summaryPath, `${markdown}\n`, "utf8");
 }
 
-/**
- * Render an ASCII loading/progress bar for a percentage (0-100).
- * @param {number} pct
- * @param {number} width
- */
 function renderBar(pct, width = 20) {
   const clamped = Math.max(0, Math.min(100, Math.round(pct)));
   const filled = Math.round((clamped / 100) * width);
   return `[${"█".repeat(filled)}${"░".repeat(width - filled)}]`;
 }
 
-/**
- * Extract per-class coverage entries from Istanbul coverage-summary.json.
- * @param {Record<string, unknown> | undefined} summary
- * @returns {Array<{ name: string, pct: number, covered: number, total: number }>}
- */
 function extractClassCoverage(summary) {
   if (!summary || typeof summary !== "object") {
     return [];
@@ -127,6 +104,124 @@ function extractClassCoverage(summary) {
   return rows.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+function mergeCoverageRows(existingMap, rows) {
+  for (const r of rows) {
+    const prev = existingMap.get(r.name);
+    if (!prev || r.pct > prev.pct || r.covered > prev.covered) {
+      existingMap.set(r.name, r);
+    }
+  }
+}
+
+function printCoverageSection(classCoverage) {
+  if (!classCoverage || classCoverage.length === 0) {
+    return;
+  }
+  console.log("\n=== Code Coverage ===");
+  const maxLen = Math.max(...classCoverage.map((c) => c.name.length), 18);
+  for (const c of classCoverage) {
+    const pctStr = `${String(Math.round(c.pct)).padStart(3)}%`;
+    console.log(
+      `  ${c.name.padEnd(maxLen)}  ${renderBar(c.pct)} ${pctStr} (${c.covered}/${c.total} lines)`
+    );
+  }
+  console.log("=== End Code Coverage ===");
+}
+
+function handleMultiStageReport(payload, title, quiet) {
+  const stages = Array.isArray(payload.stages) ? payload.stages : [];
+  const allSucceeded =
+    payload.status === 0 && stages.every((s) => Boolean(s.success));
+  const lastWithId = [...stages].reverse().find((s) => s.deployId);
+  const lastDeployId = lastWithId ? String(lastWithId.deployId) : "";
+
+  const covMap = new Map();
+  let totalComps = 0;
+  let totalCompErrors = 0;
+  let totalTests = 0;
+  let totalTestErrors = 0;
+
+  const summaryStageRows = [];
+  for (const st of stages) {
+    const rep = st.report && st.report.result ? st.report.result : {};
+    const runTest =
+      rep.details && rep.details.runTestResult ? rep.details.runTestResult : {};
+    const compDeployed = rep.numberComponentsDeployed ?? 0;
+    const compTotal = rep.numberComponentsTotal ?? 0;
+    const compErrors = rep.numberComponentErrors ?? 0;
+    const testsDone = rep.numberTestsCompleted ?? runTest.numTestsRun ?? 0;
+    const testsAll = rep.numberTestsTotal ?? runTest.numTestsRun ?? 0;
+    const testErr = rep.numberTestErrors ?? runTest.numFailures ?? 0;
+
+    totalComps += Number(compDeployed) || 0;
+    totalCompErrors += Number(compErrors) || 0;
+    totalTests += Number(testsDone) || 0;
+    totalTestErrors += Number(testErr) || 0;
+
+    if (st.report && st.report._coverageSummary) {
+      mergeCoverageRows(
+        covMap,
+        extractClassCoverage(st.report._coverageSummary)
+      );
+    }
+
+    const idCell = st.deployId
+      ? rep.deployUrl
+        ? `[\`${st.deployId}\`](${rep.deployUrl})`
+        : `\`${st.deployId}\``
+      : "N/A";
+    summaryStageRows.push(
+      `| ${st.stage}. ${st.name} | ${st.success ? "Succeeded" : "Failed"} | ${idCell} | ${compDeployed}/${compTotal} | ${testsDone}/${testsAll} |`
+    );
+  }
+
+  const classCoverage = Array.from(covMap.values()).sort((a, b) =>
+    a.name.localeCompare(b.name)
+  );
+
+  writeGithubOutputs({
+    job_id: lastDeployId,
+    status: allSucceeded ? "Succeeded" : "Failed",
+    success: String(allSucceeded),
+    error_message: ""
+  });
+
+  printCoverageSection(classCoverage);
+
+  if (!quiet) {
+    console.log(`=== ${title} ===`);
+    console.log(`Status     : ${allSucceeded ? "Succeeded" : "Failed"}`);
+    console.log(`Stages     : ${stages.length}`);
+    console.log(`Components : ${totalComps} (errors: ${totalCompErrors})`);
+    console.log(`Apex Tests : ${totalTests} (failures: ${totalTestErrors})`);
+  }
+
+  const md = [
+    `## ${title}`,
+    "",
+    "| Stage | Result | Deploy ID | Components | Apex Tests |",
+    "| --- | --- | --- | --- | --- |",
+    ...summaryStageRows
+  ];
+  if (classCoverage.length > 0) {
+    md.push(
+      "",
+      "### Apex Code Coverage",
+      "",
+      "| Class | Coverage | Lines |",
+      "| --- | --- | --- |",
+      ...classCoverage.map(
+        (c) => `| \`${c.name}\` | ${c.pct}% | ${c.covered}/${c.total} |`
+      )
+    );
+  }
+  writeStepSummary(md.join("\n"));
+
+  if (!allSucceeded) {
+    process.exit(1);
+  }
+}
+
 function main() {
   const { file, title, quiet } = parseArgs(process.argv.slice(2));
   if (!file || !fs.existsSync(file)) {
@@ -142,6 +237,11 @@ function main() {
     console.error(err.message);
     writeStepSummary(`## ${title}\n\n- **Status:** Failed to parse CLI output`);
     process.exit(1);
+  }
+
+  if (payload && payload.multiStage === true) {
+    handleMultiStageReport(payload, title, quiet);
+    return;
   }
 
   const topStatus = typeof payload.status === "number" ? payload.status : 1;
@@ -180,17 +280,7 @@ function main() {
     error_message: cliMessage
   });
 
-  if (classCoverage.length > 0) {
-    console.log("\n=== Code Coverage ===");
-    const maxLen = Math.max(...classCoverage.map((c) => c.name.length), 18);
-    for (const c of classCoverage) {
-      const pctStr = `${String(Math.round(c.pct)).padStart(3)}%`;
-      console.log(
-        `  ${c.name.padEnd(maxLen)}  ${renderBar(c.pct)} ${pctStr} (${c.covered}/${c.total} lines)`
-      );
-    }
-    console.log("=== End Code Coverage ===");
-  }
+  printCoverageSection(classCoverage);
 
   if (!quiet) {
     console.log(`=== ${title} ===`);
