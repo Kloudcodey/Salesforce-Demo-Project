@@ -87,6 +87,46 @@ function writeStepSummary(markdown) {
   fs.appendFileSync(summaryPath, `${markdown}\n`, "utf8");
 }
 
+/**
+ * Render an ASCII loading/progress bar for a percentage (0-100).
+ * @param {number} pct
+ * @param {number} width
+ */
+function renderBar(pct, width = 20) {
+  const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+  const filled = Math.round((clamped / 100) * width);
+  return `[${"█".repeat(filled)}${"░".repeat(width - filled)}]`;
+}
+
+/**
+ * Extract per-class coverage entries from Istanbul coverage-summary.json.
+ * @param {Record<string, unknown> | undefined} summary
+ * @returns {Array<{ name: string, pct: number, covered: number, total: number }>}
+ */
+function extractClassCoverage(summary) {
+  if (!summary || typeof summary !== "object") {
+    return [];
+  }
+  const rows = [];
+  for (const [key, val] of Object.entries(summary)) {
+    if (key === "total" || !val || typeof val !== "object") {
+      continue;
+    }
+    const lines = val.lines && typeof val.lines === "object" ? val.lines : {};
+    const total = Number(lines.total ?? 0);
+    const covered = Number(lines.covered ?? 0);
+    const pct =
+      typeof lines.pct === "number"
+        ? lines.pct
+        : total > 0
+          ? Math.round((covered / total) * 100)
+          : 0;
+    const cleanName = key.replace(/^no-map[\\/]/i, "");
+    rows.push({ name: cleanName, pct, covered, total });
+  }
+  return rows.sort((a, b) => a.name.localeCompare(b.name));
+}
+
 function main() {
   const { file, title, quiet } = parseArgs(process.argv.slice(2));
   if (!file || !fs.existsSync(file)) {
@@ -131,6 +171,7 @@ function main() {
   const testErrors = result.numberTestErrors ?? runTest.numFailures ?? 0;
   const deployUrl = result.deployUrl ? String(result.deployUrl) : "";
   const cliMessage = payload.message ? String(payload.message) : "";
+  const classCoverage = extractClassCoverage(payload._coverageSummary);
 
   writeGithubOutputs({
     job_id: jobId,
@@ -138,6 +179,17 @@ function main() {
     success: String(succeeded),
     error_message: cliMessage
   });
+
+  if (classCoverage.length > 0) {
+    console.log("\n=== Code Coverage ===");
+    const maxLen = Math.max(...classCoverage.map((c) => c.name.length), 18);
+    for (const c of classCoverage) {
+      const pctStr = `${String(Math.round(c.pct)).padStart(3)}%`;
+      console.log(
+        `  ${c.name.padEnd(maxLen)}  ${renderBar(c.pct)} ${pctStr} (${c.covered}/${c.total} lines)`
+      );
+    }
+  }
 
   if (!quiet) {
     console.log(`=== ${title} ===`);
@@ -204,6 +256,18 @@ function main() {
   if (deployUrl) {
     summaryRows.push(
       `| **Salesforce Deploy Status** | [Open in Salesforce](${deployUrl}) |`
+    );
+  }
+  if (classCoverage.length > 0) {
+    summaryRows.push(
+      "",
+      "### Apex Code Coverage",
+      "",
+      "| Class | Coverage | Lines |",
+      "| --- | --- | --- |",
+      ...classCoverage.map(
+        (c) => `| \`${c.name}\` | ${c.pct}% | ${c.covered}/${c.total} |`
+      )
     );
   }
   if (cliMessage && !succeeded) {

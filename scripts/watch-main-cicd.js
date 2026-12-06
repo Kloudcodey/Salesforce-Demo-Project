@@ -28,9 +28,6 @@ function runCmd(cmd, args, opts = {}) {
   };
 }
 
-/**
- * Resolve `node` binary path, searching common GUI-Git install locations if needed.
- */
 function resolveExecutable(name, extraCandidates = []) {
   const probeCmd = process.platform === "win32" ? "where.exe" : "which";
   const probe = runCmd(probeCmd, [name]);
@@ -70,9 +67,6 @@ function findGhExe() {
   return resolveExecutable("gh", candidates);
 }
 
-/**
- * Parse owner/repo from git origin URL (HTTPS or SSH).
- */
 function getRepoSlugFromGit(repoRoot) {
   const remoteRes = runCmd("git", ["remote", "get-url", "origin"], {
     cwd: repoRoot
@@ -85,17 +79,10 @@ function getRepoSlugFromGit(repoRoot) {
   return match ? match[1] : null;
 }
 
-/**
- * Sleep asynchronously for ms milliseconds.
- * @param {number} ms
- */
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/**
- * Open a new visible terminal window running `--watch --sha <sha>`.
- */
 function launchWatcherTerminal(repoRoot, headSha) {
   const scriptPath = path.resolve(__filename);
   const nodeExe = process.execPath;
@@ -121,9 +108,7 @@ function launchWatcherTerminal(repoRoot, headSha) {
     const res = runCmd(
       psExe,
       ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", launchScript],
-      {
-        cwd: repoRoot
-      }
+      { cwd: repoRoot }
     );
     return res.status === 0;
   }
@@ -140,7 +125,6 @@ function launchWatcherTerminal(repoRoot, headSha) {
     return true;
   }
 
-  // Linux desktop terminals
   if (process.env.DISPLAY || process.env.WAYLAND_DISPLAY) {
     const bashCmd = `cd ${JSON.stringify(repoRoot)} && ${JSON.stringify(nodeExe)} ${JSON.stringify(scriptPath)} --watch --sha ${JSON.stringify(headSha)}; printf '\\nPress Enter to close...'; read -r _`;
     const candidates = [
@@ -166,9 +150,6 @@ function launchWatcherTerminal(repoRoot, headSha) {
   return false;
 }
 
-/**
- * Fetch workflow runs via `gh` CLI (preferred, handles private repos + redirects).
- */
 function fetchRunsWithGh(ghExe, repoSlug) {
   const args = [
     "api",
@@ -186,9 +167,6 @@ function fetchRunsWithGh(ghExe, repoSlug) {
   }
 }
 
-/**
- * Fetch workflow runs via GitHub REST API (works for public repos even without `gh`).
- */
 async function fetchRunsWithHttp(repoSlug) {
   try {
     const res = await fetch(
@@ -239,87 +217,6 @@ function isGhAuthenticated(ghExe) {
     return false;
   }
   return runCmd(ghExe, ["auth", "status"]).status === 0;
-}
-
-function printJobsTable(jobs) {
-  if (!Array.isArray(jobs) || jobs.length === 0) {
-    return;
-  }
-  console.log("\nJobs:");
-  for (const job of jobs) {
-    const state =
-      job.status === "completed"
-        ? (job.conclusion || "completed").toUpperCase()
-        : job.status.toUpperCase();
-    console.log(`  - [${state}] ${job.name}`);
-  }
-}
-
-/**
- * Extract clean `sf validate` / `sf deploy` output from a GitHub Actions job log.
- * @param {string} rawLog
- * @returns {string}
- */
-function extractSfOutputFromJobLog(rawLog) {
-  const lines = (rawLog || "").split(/\r?\n/);
-  const captured = [];
-  let capturing = false;
-
-  for (const rawLine of lines) {
-    const line = rawLine.replace(
-      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\s?/,
-      ""
-    );
-
-    if (!capturing) {
-      if (
-        /^>\s*sf\s+(validate|deploy|project)\b/.test(line) ||
-        /^Validating Deployment of\b/.test(line) ||
-        /^Deploying\s+v\d+\.\d+\s+metadata\b/.test(line) ||
-        /^Running Quick Deploy\b/.test(line)
-      ) {
-        capturing = true;
-        captured.push(line);
-      }
-      continue;
-    }
-
-    if (
-      line.startsWith("##[group]Post ") ||
-      line.startsWith("##[group]Complete job") ||
-      line.startsWith("Post job cleanup.")
-    ) {
-      break;
-    }
-
-    if (line.startsWith("##[")) {
-      continue;
-    }
-    captured.push(line);
-  }
-
-  return captured.join("\n").trim();
-}
-
-function printJobSfLogs(ghExe, repoSlug, jobs) {
-  if (!ghExe || !isGhAuthenticated(ghExe) || !Array.isArray(jobs)) {
-    return;
-  }
-  for (const job of jobs) {
-    const res = runCmd(
-      ghExe,
-      ["api", `repos/${repoSlug}/actions/jobs/${job.id}/logs`],
-      { maxBuffer: 20 * 1024 * 1024 }
-    );
-    if (res.status !== 0 || !res.stdout) {
-      continue;
-    }
-    const sfOutput = extractSfOutputFromJobLog(res.stdout);
-    if (sfOutput) {
-      console.log(`\n=== ${job.name} ===`);
-      console.log(sfOutput);
-    }
-  }
 }
 
 async function fetchRunDetails(ghExe, repoSlug, runId) {
@@ -382,6 +279,305 @@ async function fetchRunDetails(ghExe, repoSlug, runId) {
   }
 }
 
+/**
+ * Strip ANSI escape sequences and GitHub log timestamps.
+ * @param {string} rawLine
+ */
+function cleanLogLine(rawLine) {
+  return rawLine
+    .replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "")
+    .replace(/\r/g, "")
+    .replace(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\s?/, "");
+}
+
+/**
+ * Fetch plain-text logs for a GitHub Actions job (requires --allow-escape-sequences).
+ */
+function fetchJobLog(ghExe, repoSlug, jobId) {
+  if (!ghExe || !isGhAuthenticated(ghExe)) {
+    return "";
+  }
+  const res = runCmd(
+    ghExe,
+    [
+      "api",
+      "--allow-escape-sequences",
+      `repos/${repoSlug}/actions/jobs/${jobId}/logs`
+    ],
+    { maxBuffer: 20 * 1024 * 1024 }
+  );
+  return res.status === 0 ? res.stdout : "";
+}
+
+/**
+ * Parse Salesforce metadata tables, coverage bars, test summary, and errors from a job log.
+ * @param {string} rawLog
+ */
+function parseJobSalesforceSummary(rawLog) {
+  const lines = (rawLog || "").split(/\n/).map(cleanLogLine);
+  const metadataRows = [];
+  const coverageLines = [];
+  const testSummary = [];
+  const deltaTargets = [];
+  let deployId = "";
+  let statusLine = "";
+  let elapsed = "";
+  let noChangesMsg = "";
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const trimmed = line.trim();
+
+    if (/^No deployable Salesforce metadata changes/i.test(trimmed)) {
+      noChangesMsg = trimmed;
+    }
+
+    if (/^Changed Metadata Targets\s*\(/i.test(trimmed)) {
+      for (let j = i + 1; j < lines.length; j++) {
+        const t = lines[j].trim();
+        if (t.startsWith("+ ")) {
+          deltaTargets.push(t.slice(2).trim());
+        } else {
+          break;
+        }
+      }
+    }
+
+    const deployIdMatch = trimmed.match(/^Deploy ID:\s*(0Af[A-Za-z0-9]+)/i);
+    if (deployIdMatch) {
+      deployId = deployIdMatch[1];
+    }
+    if (/^Status:\s*/i.test(trimmed)) {
+      statusLine = trimmed.replace(/^Status:\s*/i, "");
+    }
+    if (/^Elapsed Time:\s*/i.test(trimmed)) {
+      elapsed = trimmed.replace(/^Elapsed Time:\s*/i, "");
+    }
+
+    // Capture Validated Source / Deployed Source table
+    if (/^(Validated Source|Deployed Source)$/i.test(trimmed)) {
+      let j = i + 1;
+      while (j < lines.length) {
+        const tblLine = lines[j];
+        if (!tblLine.trim()) {
+          break;
+        }
+        metadataRows.push(tblLine);
+        j++;
+      }
+    }
+
+    // Capture Test Results Summary
+    if (/^Test Results Summary$/i.test(trimmed)) {
+      for (let j = i + 1; j < lines.length; j++) {
+        const sLine = lines[j].trim();
+        if (!sLine) {
+          break;
+        }
+        testSummary.push(sLine);
+      }
+    }
+
+    // Capture Code Coverage section emitted by sf-deploy-report.js
+    if (/^=== Code Coverage ===$/i.test(trimmed)) {
+      for (let j = i + 1; j < lines.length; j++) {
+        const cLine = lines[j];
+        if (
+          !cLine.trim() ||
+          cLine.trim().startsWith("===") ||
+          cLine.trim().startsWith("##[")
+        ) {
+          break;
+        }
+        coverageLines.push(cLine);
+      }
+    }
+  }
+
+  return {
+    deployId,
+    statusLine,
+    elapsed,
+    metadataRows,
+    testSummary,
+    coverageLines,
+    deltaTargets,
+    noChangesMsg
+  };
+}
+
+function renderProgressBar(pct, width = 24) {
+  const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+  const filled = Math.round((clamped / 100) * width);
+  return `[${"█".repeat(filled)}${"░".repeat(width - filled)}] ${String(clamped).padStart(3)}%`;
+}
+
+/**
+ * Derive current pipeline progress % and label from GitHub Actions jobs.
+ */
+function computePipelineProgress(run, jobs) {
+  if (run.status === "completed") {
+    return {
+      pct: 100,
+      label:
+        run.conclusion === "success"
+          ? "Validate & Deploy completed successfully"
+          : `Pipeline finished (${run.conclusion || "completed"})`
+    };
+  }
+
+  const validateJob = jobs.find((j) => /validate/i.test(j.name));
+  const deployJob = jobs.find((j) => /deploy/i.test(j.name));
+
+  if (!validateJob || validateJob.status === "queued") {
+    return { pct: 10, label: "Starting validation runner..." };
+  }
+  if (validateJob.status === "in_progress") {
+    const activeStep = (validateJob.steps || []).find(
+      (s) => s.status === "in_progress"
+    );
+    const stepName = activeStep ? activeStep.name : "";
+    if (/validate delta/i.test(stepName)) {
+      return {
+        pct: 45,
+        label: "Validating changed metadata & running Apex tests..."
+      };
+    }
+    if (/lint|lwc/i.test(stepName)) {
+      return { pct: 35, label: "Running LWC ESLint & Jest unit tests..." };
+    }
+    return { pct: 25, label: "Preparing Salesforce validation..." };
+  }
+
+  if (validateJob.status === "completed") {
+    if (validateJob.conclusion !== "success") {
+      return { pct: 100, label: "Validation failed (deployment skipped)" };
+    }
+    if (!deployJob || deployJob.status === "queued") {
+      return {
+        pct: 60,
+        label: "Validation passed. Starting Production deployment..."
+      };
+    }
+    if (deployJob.status === "in_progress") {
+      const activeStep = (deployJob.steps || []).find(
+        (s) => s.status === "in_progress"
+      );
+      const stepName = activeStep ? activeStep.name : "";
+      if (/deploy/i.test(stepName)) {
+        return {
+          pct: 85,
+          label: "Deploying validated metadata to Production..."
+        };
+      }
+      return { pct: 70, label: "Preparing Production deployment..." };
+    }
+  }
+
+  return { pct: 95, label: "Finalizing..." };
+}
+
+/**
+ * Fallback: query local `sf project deploy report` for class coverage if job log didn't include it.
+ */
+function fetchLocalCoverageFallback(repoRoot, deployId) {
+  if (!deployId) {
+    return [];
+  }
+  const os = require("node:os");
+  const covDir = fs.mkdtempSync(path.join(os.tmpdir(), "sf-cov-watch-"));
+  try {
+    const sfArgs = [
+      "project",
+      "deploy",
+      "report",
+      "--job-id",
+      deployId,
+      "--target-org",
+      "DemoProduction",
+      "--coverage-formatters",
+      "json-summary",
+      "--results-dir",
+      covDir,
+      "--json"
+    ];
+    const res =
+      process.platform === "win32"
+        ? spawnSync(
+            process.env.ComSpec || "cmd.exe",
+            [
+              "/d",
+              "/s",
+              "/c",
+              `"sf ${sfArgs.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(" ")}"`
+            ],
+            {
+              cwd: repoRoot,
+              encoding: "utf8",
+              windowsHide: true,
+              windowsVerbatimArguments: true
+            }
+          )
+        : spawnSync("sf", sfArgs, {
+            cwd: repoRoot,
+            encoding: "utf8"
+          });
+    const covFile = path.join(covDir, "coverage", "coverage-summary.json");
+    if (res.status !== 0 && !fs.existsSync(covFile)) {
+      return [];
+    }
+    if (!fs.existsSync(covFile)) {
+      return [];
+    }
+    const summary = JSON.parse(fs.readFileSync(covFile, "utf8"));
+    const rows = [];
+    for (const [key, val] of Object.entries(summary)) {
+      if (key === "total" || !val || typeof val !== "object") {
+        continue;
+      }
+      const lines = val.lines || {};
+      const total = Number(lines.total ?? 0);
+      const covered = Number(lines.covered ?? 0);
+      const pct =
+        typeof lines.pct === "number"
+          ? lines.pct
+          : total > 0
+            ? Math.round((covered / total) * 100)
+            : 0;
+      rows.push({
+        name: key.replace(/^no-map[\\/]/i, ""),
+        pct,
+        covered,
+        total
+      });
+    }
+    if (rows.length === 0) {
+      return [];
+    }
+    const maxLen = Math.max(...rows.map((r) => r.name.length), 18);
+    return rows
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((c) => {
+        const pctStr = `${String(Math.round(c.pct)).padStart(3)}%`;
+        return `  ${c.name.padEnd(maxLen)}  ${renderProgressBar(c.pct, 20).replace(/\s+\d+%$/, "")} ${pctStr} (${c.covered}/${c.total} lines)`;
+      });
+  } catch {
+    return [];
+  } finally {
+    fs.rmSync(covDir, { recursive: true, force: true });
+  }
+}
+
+function printSection(title, lines) {
+  if (!lines || lines.length === 0) {
+    return;
+  }
+  console.log(`\n${title}`);
+  for (const line of lines) {
+    console.log(line);
+  }
+}
+
 async function watchMode(repoRoot, targetSha) {
   const commitMsg = runCmd(
     "git",
@@ -396,16 +592,12 @@ async function watchMode(repoRoot, targetSha) {
   console.log(
     "======================================================================"
   );
-  console.log(` Main Branch CI/CD Monitor — ${WORKFLOW_NAME}`);
+  console.log(" Salesforce Production CI/CD (Delta Validate & Deploy)");
   console.log(
     "======================================================================"
   );
   console.log(`Repository : ${repoSlug || "Unknown"}`);
   console.log(`Commit     : ${commitMsg || targetSha}`);
-  console.log(
-    `Mode       : ${ghAuthed ? "GitHub CLI (gh)" : "GitHub REST API (read-only)"}`
-  );
-  console.log("");
 
   if (!repoSlug) {
     console.error(
@@ -413,18 +605,6 @@ async function watchMode(repoRoot, targetSha) {
     );
     process.exit(1);
   }
-
-  if (!ghExe) {
-    console.log(
-      'Tip: Install GitHub CLI (https://cli.github.com/) and run "gh auth login" for full live streaming.'
-    );
-  } else if (!ghAuthed) {
-    console.log(
-      'Tip: Run "gh auth login" once for full live log streaming (using public API fallback for now).'
-    );
-  }
-
-  console.log("Looking up GitHub Actions run for the pulled commit...");
 
   let matchedRun = null;
   let latestRun = null;
@@ -446,92 +626,139 @@ async function watchMode(repoRoot, targetSha) {
     }
   }
 
-  const run = matchedRun || latestRun;
-  if (!run) {
+  const initialRun = matchedRun || latestRun;
+  if (!initialRun) {
     console.log(`\nNo "${WORKFLOW_NAME}" run found yet for ${repoSlug}.`);
     console.log(
-      `Check manually: https://github.com/${repoSlug}/actions/workflows/${WORKFLOW_FILE}`
+      `Check: https://github.com/${repoSlug}/actions/workflows/${WORKFLOW_FILE}`
     );
     return;
   }
 
-  if (!matchedRun) {
-    console.log(
-      `\nNo run matched exact commit ${targetSha.slice(0, 8)}; showing the latest main run instead.`
-    );
-  }
+  console.log(`Run URL    : ${initialRun.html_url}\n`);
 
-  console.log(`Run ID     : ${run.id}`);
-  console.log(`Title      : ${run.display_title || run.name}`);
-  console.log(`URL        : ${run.html_url}`);
+  // Live loading bar loop (no noisy gh run watch boilerplate)
+  let currentRun = initialRun;
+  let currentJobs = [];
+  let lastPrintedLine = "";
 
-  let finalExitCode = 0;
-
-  if (run.status !== "completed") {
-    console.log(
-      `\nRun is currently "${run.status}". Streaming live progress...\n`
-    );
-    if (ghAuthed) {
-      const watchRes = spawnSync(
-        ghExe,
-        ["run", "watch", String(run.id), "-R", repoSlug, "--exit-status"],
-        {
-          stdio: "inherit"
-        }
-      );
-      finalExitCode = watchRes.status ?? 1;
-    } else {
-      // Poll REST API until completion
-      let current = run;
-      while (current && current.status !== "completed") {
-        await sleep(5000);
-        const details = await fetchRunDetails(null, repoSlug, run.id);
-        if (!details) {
-          break;
-        }
-        current = details.run;
-        const jobSummary = details.jobs
-          .map(
-            (j) =>
-              `${j.name}: ${j.status === "completed" ? j.conclusion : j.status}`
-          )
-          .join(" | ");
-        console.log(
-          `[${new Date().toLocaleTimeString()}] ${current.status}${jobSummary ? ` — ${jobSummary}` : ""}`
-        );
+  if (currentRun.status !== "completed") {
+    while (currentRun && currentRun.status !== "completed") {
+      const details = await fetchRunDetails(ghExe, repoSlug, initialRun.id);
+      if (details) {
+        currentRun = details.run;
+        currentJobs = details.jobs;
       }
-      finalExitCode = current && current.conclusion === "success" ? 0 : 1;
+      const { pct, label } = computePipelineProgress(currentRun, currentJobs);
+      const barLine = `${renderProgressBar(pct)}  ${label}`;
+      if (process.stdout.isTTY) {
+        process.stdout.write(`\r\x1b[2K${barLine}`);
+      } else if (barLine !== lastPrintedLine) {
+        console.log(barLine);
+        lastPrintedLine = barLine;
+      }
+      if (currentRun.status === "completed") {
+        break;
+      }
+      await sleep(3000);
+    }
+    if (process.stdout.isTTY) {
+      process.stdout.write("\n");
     }
   } else {
-    finalExitCode = run.conclusion === "success" ? 0 : 1;
+    const details = await fetchRunDetails(ghExe, repoSlug, initialRun.id);
+    if (details) {
+      currentRun = details.run;
+      currentJobs = details.jobs;
+    }
+    const { pct, label } = computePipelineProgress(currentRun, currentJobs);
+    console.log(`${renderProgressBar(pct)}  ${label}`);
   }
 
-  const finalDetails = await fetchRunDetails(ghExe, repoSlug, run.id);
-  if (finalDetails) {
-    const r = finalDetails.run;
-    console.log(
-      "\n----------------------------------------------------------------------"
-    );
-    console.log(
-      `Final Status : ${(r.conclusion || r.status || "unknown").toUpperCase()}`
-    );
-    printJobsTable(finalDetails.jobs);
-    printJobSfLogs(ghExe, repoSlug, finalDetails.jobs);
-    console.log(`\nDetails URL  : ${r.html_url}`);
+  const validateJob = currentJobs.find((j) => /validate/i.test(j.name));
+  const deployJob = currentJobs.find((j) => /deploy/i.test(j.name));
 
-    if (r.conclusion && r.conclusion !== "success" && ghAuthed) {
-      console.log("\nFailed Step Logs:");
-      spawnSync(
-        ghExe,
-        ["run", "view", String(run.id), "-R", repoSlug, "--log-failed"],
-        {
-          stdio: "inherit"
-        }
+  const validateSummary =
+    validateJob && ghAuthed
+      ? parseJobSalesforceSummary(fetchJobLog(ghExe, repoSlug, validateJob.id))
+      : null;
+  const deploySummary =
+    deployJob && deployJob.conclusion !== "skipped" && ghAuthed
+      ? parseJobSalesforceSummary(fetchJobLog(ghExe, repoSlug, deployJob.id))
+      : null;
+
+  if (validateSummary && validateSummary.noChangesMsg) {
+    console.log(`\n${validateSummary.noChangesMsg}`);
+  } else {
+    let coverageLines = validateSummary ? validateSummary.coverageLines : [];
+    if (
+      coverageLines.length === 0 &&
+      validateSummary &&
+      validateSummary.deployId
+    ) {
+      coverageLines = fetchLocalCoverageFallback(
+        repoRoot,
+        validateSummary.deployId
       );
+    }
+
+    printSection("Code Coverage (Classes)", coverageLines);
+
+    if (validateSummary) {
+      if (validateSummary.metadataRows.length > 0) {
+        printSection(
+          `Validated Metadata (Deploy ID: ${validateSummary.deployId || "N/A"})`,
+          validateSummary.metadataRows
+        );
+      } else if (validateSummary.deltaTargets.length > 0) {
+        printSection(
+          "Validated Metadata",
+          validateSummary.deltaTargets.map((d) => `  - ${d}`)
+        );
+      }
+      printSection(
+        "Test Results Summary",
+        validateSummary.testSummary.map((t) => `  ${t}`)
+      );
+    }
+
+    if (deploySummary) {
+      if (deploySummary.metadataRows.length > 0) {
+        printSection(
+          `Deployed Metadata (Deploy ID: ${deploySummary.deployId || "N/A"})`,
+          deploySummary.metadataRows
+        );
+      } else if (deploySummary.deltaTargets.length > 0) {
+        printSection(
+          "Deployed Metadata",
+          deploySummary.deltaTargets.map((d) => `  - ${d}`)
+        );
+      }
     }
   }
 
-  process.exitCode = finalExitCode;
+  console.log(
+    "\n----------------------------------------------------------------------"
+  );
+  console.log(
+    `Final Status : ${(currentRun.conclusion || currentRun.status || "unknown").toUpperCase()}`
+  );
+  if (!ghAuthed) {
+    console.log(
+      "Tip: Install and sign in with GitHub CLI ('gh auth login') to display full metadata & coverage tables."
+    );
+  }
+
+  if (currentRun.conclusion !== "success" && ghAuthed) {
+    console.log("\nFailure Details:");
+    spawnSync(
+      ghExe,
+      ["run", "view", String(initialRun.id), "-R", repoSlug, "--log-failed"],
+      { stdio: "inherit" }
+    );
+  }
+
+  process.exitCode = currentRun.conclusion === "success" ? 0 : 1;
 }
 
 async function launcherMode() {
@@ -578,7 +805,6 @@ async function launcherMode() {
     }
   }
 
-  // VS Code's Source Control GUI runs git in a hidden pipe; avoid hanging its spinner
   const isVsCodeGuiGit =
     Boolean(process.env.VSCODE_GIT_IPC_HANDLE) &&
     !process.stdout.isTTY &&
