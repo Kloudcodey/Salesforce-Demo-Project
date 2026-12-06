@@ -1,0 +1,45 @@
+#!/bin/sh
+
+BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null) || exit 0
+if [ "$BRANCH" != "main" ]; then
+  exit 0
+fi
+
+if [ "${CI:-}" = "true" ] || [ "${GITHUB_ACTIONS:-}" = "true" ] || [ "${SF_DISABLE_PULL_WATCH:-0}" = "1" ]; then
+  exit 0
+fi
+
+REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+
+# Extend PATH for GUI Git clients (VS Code, GitHub Desktop, Sourcetree, etc.)
+if ! command -v node >/dev/null 2>&1; then
+  for dir in \
+    "/opt/homebrew/bin" \
+    "/usr/local/bin" \
+    "$HOME/.local/bin" \
+    "$HOME/.volta/bin" \
+    "$HOME/AppData/Roaming/npm" \
+    "/c/Program Files/nodejs"; do
+    if [ -d "$dir" ]; then
+      PATH="$PATH:$dir"
+    fi
+  done
+  if [ -d "$HOME/.nvm/versions/node" ]; then
+    nvm_bin=$(ls -d "$HOME"/.nvm/versions/node/*/bin 2>/dev/null | tail -n 1) || true
+    if [ -n "$nvm_bin" ] && [ -d "$nvm_bin" ]; then
+      PATH="$PATH:$nvm_bin"
+    fi
+  fi
+  export PATH
+fi
+
+if ! command -v node >/dev/null 2>&1; then
+  echo "Git: Warning - 'node' is not on PATH; skipping CI/CD monitor launch." >&2
+  exit 0
+fi
+
+if [ -f "$REPO_ROOT/scripts/watch-main-cicd.js" ]; then
+  node "$REPO_ROOT/scripts/watch-main-cicd.js" || true
+fi
+
+exit 0
