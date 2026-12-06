@@ -46,13 +46,13 @@ flowchart TD
 
 ### Component Responsibilities
 
-| Component | Main Responsibility | Typical Output |
-| --- | --- | --- |
-| **Developer workstation** | Create and edit Salesforce code and metadata in VS Code; commit and push with Source Control; deploy to Sandbox. | Committed source code |
-| **GitHub repository** | Version history, the six branches, pull requests, and review. | Reviewed source on `main` |
-| **GitHub Actions** | Applies the PR template, adds the branch checklist, and syncs branches with `main`. | PR descriptions and synced branches |
-| **Sandbox** | Receives deployments from `develop`, `feature`, `bugfix`, `hotfix`, and `release`. | Working build for testing |
-| **Production** | Live Salesforce org; receives the `main` branch through `deploy-all.ps1`. | Approved release |
+| Component                 | Main Responsibility                                                                                              | Typical Output                      |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| **Developer workstation** | Create and edit Salesforce code and metadata in VS Code; commit and push with Source Control; deploy to Sandbox. | Committed source code               |
+| **GitHub repository**     | Version history, the six branches, pull requests, and review.                                                    | Reviewed source on `main`           |
+| **GitHub Actions**        | Applies the PR template, adds the branch checklist, and syncs branches with `main`.                              | PR descriptions and synced branches |
+| **Sandbox**               | Receives deployments from `develop`, `feature`, `bugfix`, `hotfix`, and `release`.                               | Working build for testing           |
+| **Production**            | Live Salesforce org; receives the `main` branch through `deploy-all.ps1`.                                        | Approved release                    |
 
 ### How a Change Travels
 
@@ -89,19 +89,19 @@ Daily workflow in VS Code:
 
 The Salesforce CLI (`sf`) is used by `deploy-all.ps1` and by the `.githooks/post-checkout` Git hook.
 
-| Example Command | What It Does |
-| --- | --- |
-| `sf org list` | Shows the authorized orgs. |
-| `sf org display --target-org <username>` | Checks that the org can be reached (`deploy-all.ps1` runs this first). |
-| `sf config set target-org <username>` | Sets the default org (the `post-checkout` hook runs this when switching branches). |
-| `sf validate` | Validates `force-app/main/default` against the target org without deploying, running only the repo's `@isTest` classes (`RunSpecifiedTests`). |
-| `sf validate <folder>:<name>` | Validates specific files/components (e.g. `sf validate classes:ContactService` or `sf validate lwc:equipmentBooking`). |
-| `sf testing classes:<TestClass>` | Runs the specified Apex test class (or all repo test classes when omitted) with code coverage on the Sandbox org (`DemoSandbox`). |
-| `sf deploy` | Runs `deploy-all.ps1` with `-ExecutionPolicy Bypass` on Windows to deploy the project in order. |
-| `sf deploy <folder>:<name>` | Deploys specific files/components (e.g. `sf deploy classes:ContactService` or `sf deploy lwc:equipmentBooking`). |
-| `sf project deploy start --metadata ApexClass:ContactService --target-org <username>` | Deploys one named component. |
-| `sf project deploy start --source-dir <path> --target-org <username>` | Deploys a folder or file (for example, an object or a layout). |
-| `sf project deploy start --metadata ApexClass:<Class> --metadata ApexClass:<Class>Test --test-level RunSpecifiedTests --tests <Class>Test --target-org <username>` | Deploys a class with its test class and runs only that test class. |
+| Example Command                                                                                                                                                    | What It Does                                                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sf org list`                                                                                                                                                      | Shows the authorized orgs.                                                                                                                    |
+| `sf org display --target-org <username>`                                                                                                                           | Checks that the org can be reached (`deploy-all.ps1` runs this first).                                                                        |
+| `sf config set target-org <username>`                                                                                                                              | Sets the default org (the `post-checkout` hook runs this when switching branches).                                                            |
+| `sf validate`                                                                                                                                                      | Validates `force-app/main/default` against the target org without deploying, running only the repo's `@isTest` classes (`RunSpecifiedTests`). |
+| `sf validate <folder>:<name>`                                                                                                                                      | Validates specific files/components (e.g. `sf validate classes:ContactService` or `sf validate lwc:equipmentBooking`).                        |
+| `sf testing classes:<TestClass>`                                                                                                                                   | Runs the specified Apex test class (or all repo test classes when omitted) with code coverage on the Sandbox org (`DemoSandbox`).             |
+| `sf deploy`                                                                                                                                                        | Runs `deploy-all.ps1` with `-ExecutionPolicy Bypass` on Windows to deploy the project in order.                                               |
+| `sf deploy <folder>:<name>`                                                                                                                                        | Deploys specific files/components (e.g. `sf deploy classes:ContactService` or `sf deploy lwc:equipmentBooking`).                              |
+| `sf project deploy start --metadata ApexClass:ContactService --target-org <username>`                                                                              | Deploys one named component.                                                                                                                  |
+| `sf project deploy start --source-dir <path> --target-org <username>`                                                                                              | Deploys a folder or file (for example, an object or a layout).                                                                                |
+| `sf project deploy start --metadata ApexClass:<Class> --metadata ApexClass:<Class>Test --test-level RunSpecifiedTests --tests <Class>Test --target-org <username>` | Deploys a class with its test class and runs only that test class.                                                                            |
 
 > **Command Note:** CLI flags and command behavior can change by CLI release. Check the current Salesforce CLI reference before relying on a command.
 
@@ -139,33 +139,34 @@ GitHub hosts the repository and provides pull requests and GitHub Actions. Git i
 
 ### 3.1 Repository Details
 
-| Item | Value |
-| --- | --- |
-| **Repository** | `Salesforce-Demo-Project` |
-| **Remote** | `origin` — `https://github.com/tauheedkloudcodey/Salesforce-Demo-Project.git` |
-| **Branches** | `main`, `develop`, `feature`, `bugfix`, `hotfix`, `release` |
-| **Production branch** | `main` |
-| **Sandbox branches** | `develop`, `feature`, `bugfix`, `hotfix`, `release` |
-| **Salesforce project** | `DemoProject` — package directory `force-app`, source API version `68.0` |
+| Item                   | Value                                                                         |
+| ---------------------- | ----------------------------------------------------------------------------- |
+| **Repository**         | `Salesforce-Demo-Project`                                                     |
+| **Remote**             | `origin` — `https://github.com/tauheedkloudcodey/Salesforce-Demo-Project.git` |
+| **Branches**           | `main`, `develop`, `feature`, `bugfix`, `hotfix`, `release`                   |
+| **Production branch**  | `main`                                                                        |
+| **Sandbox branches**   | `develop`, `feature`, `bugfix`, `hotfix`, `release`                           |
+| **Salesforce project** | `DemoProject` — package directory `force-app`, source API version `68.0`      |
 
 ### 3.2 Essential Git Commands
 
-| Command | Purpose |
-| --- | --- |
-| `git status` | Shows changed, staged, and untracked files. |
-| `git switch <branch>` | Switches branch (the `post-checkout` hook then sets the default org). |
-| `git pull origin <branch>` | Updates the current branch from the remote branch. |
-| `git add .` | Stages changes (always review what is being staged). |
-| `git commit -m "message"` | Records a local snapshot (the `pre-commit` hook runs first). |
-| `git push origin <branch>` | Publishes the branch to GitHub. |
-| `git log --oneline --graph --decorate` | Shows commit history. |
+| Command                                | Purpose                                                               |
+| -------------------------------------- | --------------------------------------------------------------------- |
+| `git status`                           | Shows changed, staged, and untracked files.                           |
+| `git switch <branch>`                  | Switches branch (the `post-checkout` hook then sets the default org). |
+| `git pull origin <branch>`             | Updates the current branch from the remote branch.                    |
+| `git add .`                            | Stages changes (always review what is being staged).                  |
+| `git commit -m "message"`              | Records a local snapshot (the `pre-commit` hook runs first).          |
+| `git push origin <branch>`             | Publishes the branch to GitHub.                                       |
+| `git log --oneline --graph --decorate` | Shows commit history.                                                 |
 
 ### 3.3 Git Hooks
 
-| Hook | Runs When | What It Does |
-| --- | --- | --- |
-| `post-checkout` (`.githooks/post-checkout` & `.husky/post-checkout`) | You switch branches | Sets the default target org for the branch:<br>• `main` → Production org (`SF_PROD_ORG`, `git config sf.prod-org`, `DemoProduction` alias, or default user)<br>• `develop`, `feature*`, `bugfix*`, `hotfix*`, `release*` → Sandbox org (`SF_SANDBOX_ORG`, `git config sf.sandbox-org`, `DemoSandbox` alias, or default user)<br>• Any other branch → no org mapping (prints `No org mapping for '<branch>'`) |
-| `pre-commit` (`.githooks/pre-commit` & `.husky/pre-commit`) | You commit | Runs `npm run precommit` (`lint-staged`) when `node_modules` is installed: Prettier formatting, ESLint for Aura and LWC JavaScript, and related LWC Jest tests (`sfdx-lwc-jest -- --bail --findRelatedTests --passWithNoTests`). |
+| Hook                                                                                                                         | Runs When                                  | What It Does                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `post-checkout` (`.githooks/post-checkout` & `.husky/post-checkout`)                                                         | You switch branches                        | Sets the default target org for the branch:<br>• `main` → Production org (`SF_PROD_ORG`, `git config sf.prod-org`, `DemoProduction` alias, or default user)<br>• `develop`, `feature*`, `bugfix*`, `hotfix*`, `release*` → Sandbox org (`SF_SANDBOX_ORG`, `git config sf.sandbox-org`, `DemoSandbox` alias, or default user)<br>• Any other branch → no org mapping (prints `No org mapping for '<branch>'`) |
+| `post-merge` & `post-rewrite` (`.githooks/post-merge`, `.githooks/post-rewrite`, `.husky/post-merge`, `.husky/post-rewrite`) | You `git pull` (merge or rebase) on `main` | Opens a new terminal window running `scripts/watch-main-cicd.js` to watch the **Validate and Deploy to Production** GitHub Actions workflow for the pulled commit (or print its final result). Set `SF_DISABLE_PULL_WATCH=1` to opt out.                                                                                                                                                                     |
+| `pre-commit` (`.githooks/pre-commit` & `.husky/pre-commit`)                                                                  | You commit                                 | Runs `npm run precommit` (`lint-staged`) when `node_modules` is installed: Prettier formatting, ESLint for Aura and LWC JavaScript, and related LWC Jest tests (`sfdx-lwc-jest -- --bail --findRelatedTests --passWithNoTests`).                                                                                                                                                                             |
 
 > **Important:** Do not commit credentials, tokens, or local-only files. `.gitignore` already excludes `.sf/`, `.sfdx/`, `.env`, `logs`, `node_modules/`, and `.sf-validate.json`.
 
@@ -175,14 +176,14 @@ GitHub hosts the repository and provides pull requests and GitHub Actions. Git i
 
 A branch isolates work so several developers can collaborate without directly modifying Production source. A **pull request (PR)** is the review and merge mechanism.
 
-| Branch | Environment | Purpose |
-| --- | --- | --- |
-| `main` | Production | Production source. Changes reach `main` only through an approved PR merged by an Admin. |
-| `develop` | Sandbox | Shared development integration. |
-| `feature` | Sandbox | New capabilities and enhancements (`feature` PR template). |
-| `bugfix` | Sandbox | Defect fixes (`bugfix` PR template). |
-| `hotfix` | Sandbox | Urgent production issues with a minimal change (`hotfix` PR template). |
-| `release` | Sandbox | Release version and scope (`release` PR template). |
+| Branch    | Environment | Purpose                                                                                 |
+| --------- | ----------- | --------------------------------------------------------------------------------------- |
+| `main`    | Production  | Production source. Changes reach `main` only through an approved PR merged by an Admin. |
+| `develop` | Sandbox     | Shared development integration.                                                         |
+| `feature` | Sandbox     | New capabilities and enhancements (`feature` PR template).                              |
+| `bugfix`  | Sandbox     | Defect fixes (`bugfix` PR template).                                                    |
+| `hotfix`  | Sandbox     | Urgent production issues with a minimal change (`hotfix` PR template).                  |
+| `release` | Sandbox     | Release version and scope (`release` PR template).                                      |
 
 ### 4.1 Sandbox Workflow
 
@@ -223,13 +224,13 @@ The script starts deploying to Production (see [Section 7](#7-production-deploym
 
 ### 4.3 Pull Request Templates
 
-| Template | Used For | Main Sections and Checks |
-| --- | --- | --- |
-| `.github/pull_request_template.md` | Default; shared by `feature`, `bugfix`, `hotfix`, `release`, `develop`, and `main` work | Summary, change type, related work, scope and implementation, testing and validation, deployment and configuration, review checklist. |
-| `.github/PULL_REQUEST_TEMPLATE/feature.md` | `feature` PRs | Summary, related issue, implementation; tests added/passing and manually verified; Salesforce notes; checklist. |
-| `.github/PULL_REQUEST_TEMPLATE/bugfix.md` | `bugfix` PRs | Bug and impact, related issue, root cause and fix; regression test added, tests pass, original failure fixed; Salesforce notes; checklist. |
-| `.github/PULL_REQUEST_TEMPLATE/hotfix.md` | `hotfix` PRs | Production issue and impact, related incident/issue, fix and risk; focused tests, fix verified, rollback plan; deployment details; reviewers notified. |
-| `.github/PULL_REQUEST_TEMPLATE/release.md` | `release` PRs | Release version and scope, related milestone/issues, deployment plan; full test suite, contents and steps reviewed, rollback plan; post-deployment checks. |
+| Template                                   | Used For                                                                                | Main Sections and Checks                                                                                                                                   |
+| ------------------------------------------ | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.github/pull_request_template.md`         | Default; shared by `feature`, `bugfix`, `hotfix`, `release`, `develop`, and `main` work | Summary, change type, related work, scope and implementation, testing and validation, deployment and configuration, review checklist.                      |
+| `.github/PULL_REQUEST_TEMPLATE/feature.md` | `feature` PRs                                                                           | Summary, related issue, implementation; tests added/passing and manually verified; Salesforce notes; checklist.                                            |
+| `.github/PULL_REQUEST_TEMPLATE/bugfix.md`  | `bugfix` PRs                                                                            | Bug and impact, related issue, root cause and fix; regression test added, tests pass, original failure fixed; Salesforce notes; checklist.                 |
+| `.github/PULL_REQUEST_TEMPLATE/hotfix.md`  | `hotfix` PRs                                                                            | Production issue and impact, related incident/issue, fix and risk; focused tests, fix verified, rollback plan; deployment details; reviewers notified.     |
+| `.github/PULL_REQUEST_TEMPLATE/release.md` | `release` PRs                                                                           | Release version and scope, related milestone/issues, deployment plan; full test suite, contents and steps reviewed, rollback plan; post-deployment checks. |
 
 ### 4.4 Review Checklist for the Admin
 
@@ -246,29 +247,29 @@ The script starts deploying to Production (see [Section 7](#7-production-deploym
 
 GitHub Actions runs workflows defined as YAML files under `.github/workflows/`. A workflow contains events, jobs, and steps. Jobs execute on runners; steps run actions or shell commands.
 
-| Term | Meaning |
-| --- | --- |
-| **Workflow** | The complete automation definition, stored in a YAML file. |
+| Term                | Meaning                                                               |
+| ------------------- | --------------------------------------------------------------------- |
+| **Workflow**        | The complete automation definition, stored in a YAML file.            |
 | **Trigger / event** | The event that starts the workflow, such as `pull_request` or `push`. |
-| **Job** | A group of steps executed on a runner. |
-| **Runner** | The hosted machine that runs the job. |
-| **Step** | An action or command executed in sequence. |
+| **Job**             | A group of steps executed on a runner.                                |
+| **Runner**          | The hosted machine that runs the job.                                 |
+| **Step**            | An action or command executed in sequence.                            |
 
 ### 5.1 Workflows in DemoProject
 
-| Workflow | Trigger | What It Does |
-| --- | --- | --- |
-| **Apply pull request template** (`.github/workflows/auto-pr-template.yml`) | PR opened (`pull_request_target`) | Reads the source branch name. If it starts with `feature`, `bugfix`, `hotfix`, or `release`, copies the matching file from `.github/PULL_REQUEST_TEMPLATE/` into the PR description. An already-filled description is left unchanged. Runs on `windows-latest`. |
-| **PR Branch Checklist** (`.github/workflows/pr-branch-checklist.yml`) | PR opened (`pull_request`) | Appends a checklist to the PR description for source branches starting with `feature/`, `bugfix/`, or `hotfix/`. Added only once (tracked via `<!-- branch-checklist -->`). Runs on `windows-latest`. |
+| Workflow                                                                      | Trigger                                                              | What It Does                                                                                                                                                                                                                                                                                                                            |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Apply pull request template** (`.github/workflows/auto-pr-template.yml`)    | PR opened (`pull_request_target`)                                    | Reads the source branch name. If it starts with `feature`, `bugfix`, `hotfix`, or `release`, copies the matching file from `.github/PULL_REQUEST_TEMPLATE/` into the PR description. An already-filled description is left unchanged. Runs on `windows-latest`.                                                                         |
+| **PR Branch Checklist** (`.github/workflows/pr-branch-checklist.yml`)         | PR opened (`pull_request`)                                           | Appends a checklist to the PR description for source branches starting with `feature/`, `bugfix/`, or `hotfix/`. Added only once (tracked via `<!-- branch-checklist -->`). Runs on `windows-latest`.                                                                                                                                   |
 | **Sync Branches with Main** (`.github/workflows/Sync-Branches-with-Main.yml`) | Push to `main` (including a merged PR) or manual `workflow_dispatch` | Merges `main` into every other remote branch except `main` and `gh-pages`. Up-to-date branches are skipped; branches with merge conflicts are skipped without modifying the remote. Writes a summary table at the end. Runs on `ubuntu-latest` by default; manual runs can choose `ubuntu-latest`, `macos-latest`, or `windows-latest`. |
 
 ### 5.2 Checklists Added to Pull Requests
 
-| Branch Type | Checklist Items |
-| --- | --- |
+| Branch Type              | Checklist Items                                                                                                                       |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
 | **Feature** (`feature/`) | - [ ] Apex tests pass (75%+ coverage)<br>- [ ] LWC/Flow tested in sandbox<br>- [ ] Permission sets updated<br>- [ ] Dry-run deploy OK |
-| **Bugfix** (`bugfix/`) | - [ ] Root cause described<br>- [ ] Regression test added<br>- [ ] Tested in sandbox |
-| **Hotfix** (`hotfix/`) | - [ ] Prod issue linked<br>- [ ] Minimal change only<br>- [ ] Dry-run deploy to prod OK<br>- [ ] Also merge to develop |
+| **Bugfix** (`bugfix/`)   | - [ ] Root cause described<br>- [ ] Regression test added<br>- [ ] Tested in sandbox                                                  |
+| **Hotfix** (`hotfix/`)   | - [ ] Prod issue linked<br>- [ ] Minimal change only<br>- [ ] Dry-run deploy to prod OK<br>- [ ] Also merge to develop                |
 
 > **Note:** The checklist workflow matches branch names that start with `feature/`, `bugfix/`, or `hotfix/` (for example, `feature/invoice`). The template workflow also matches names without a slash, such as `feature`. `release` PRs receive the release template but no extra checklist.
 
@@ -280,10 +281,10 @@ After a PR is merged into `main`, **Sync Branches with Main** merges `main` into
 
 ## 6. Salesforce Environments: Sandbox and Production
 
-| Environment | Branches | How Changes Get There |
-| --- | --- | --- |
-| **Sandbox** | `develop`, `feature`, `bugfix`, `hotfix`, `release` | Commit and push, then deploy to the Sandbox org. |
-| **Production** | `main` | Pull request → Admin review and approval → merge into `main` → run `deploy-all.ps1`. |
+| Environment    | Branches                                            | How Changes Get There                                                                |
+| -------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| **Sandbox**    | `develop`, `feature`, `bugfix`, `hotfix`, `release` | Commit and push, then deploy to the Sandbox org.                                     |
+| **Production** | `main`                                              | Pull request → Admin review and approval → merge into `main` → run `deploy-all.ps1`. |
 
 ### 6.1 Sandbox
 
@@ -322,22 +323,22 @@ sf validate lwc:equipmentBooking
 
 > **Setup for `sf deploy` and `sf validate`:** Running `npm install` (or `npm run sf:setup`) automatically links `scripts/sf-plugin` into your Salesforce CLI (`sf`) so `sf deploy` and `sf validate` work across PowerShell, Command Prompt, Git Bash, and macOS/Linux terminals.
 
-| Parameter | Meaning |
-| --- | --- |
-| `-Username` | Username of the org to deploy to (the script has a default Production username set inside it). |
-| `-DryRun` | Only prints the commands; nothing is deployed. |
-| `-StopOnError` | Stops at the first failure instead of continuing. |
+| Parameter      | Meaning                                                                                        |
+| -------------- | ---------------------------------------------------------------------------------------------- |
+| `-Username`    | Username of the org to deploy to (the script has a default Production username set inside it). |
+| `-DryRun`      | Only prints the commands; nothing is deployed.                                                 |
+| `-StopOnError` | Stops at the first failure instead of continuing.                                              |
 
 ### 7.1 Deployment Order
 
-| Step | Code and Metadata | How It Is Deployed |
-| --- | --- | --- |
-| **1** | Objects | One object at a time; standard objects first, then custom objects (`*__*`). |
-| **2** | Apex classes, triggers, and test classes | Helper test classes are deployed first; then each class or trigger is deployed together with its paired test class running only that test (`RunSpecifiedTests`). |
-| **3** | LWC, Visualforce pages and components, Aura | One component/page at a time. |
-| **4** | Page layouts | One layout file at a time (deployed by file path). |
-| **5** | Lightning pages (FlexiPages) | One page at a time. |
-| **6** | All other code and metadata | Folder by folder in dependency order (for example, `labels`, `staticresources`, `tabs`, `flows`, `permissionsets`, `profiles`). Empty or missing folders are skipped. |
+| Step  | Code and Metadata                           | How It Is Deployed                                                                                                                                                    |
+| ----- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **1** | Objects                                     | One object at a time; standard objects first, then custom objects (`*__*`).                                                                                           |
+| **2** | Apex classes, triggers, and test classes    | Helper test classes are deployed first; then each class or trigger is deployed together with its paired test class running only that test (`RunSpecifiedTests`).      |
+| **3** | LWC, Visualforce pages and components, Aura | One component/page at a time.                                                                                                                                         |
+| **4** | Page layouts                                | One layout file at a time (deployed by file path).                                                                                                                    |
+| **5** | Lightning pages (FlexiPages)                | One page at a time.                                                                                                                                                   |
+| **6** | All other code and metadata                 | Folder by folder in dependency order (for example, `labels`, `staticresources`, `tabs`, `flows`, `permissionsets`, `profiles`). Empty or missing folders are skipped. |
 
 ### 7.2 What the Script Does
 
@@ -353,13 +354,13 @@ sf validate lwc:equipmentBooking
 
 ## 8. Testing and Local Quality Checks
 
-| Check | Tool or Command | When It Runs |
-| --- | --- | --- |
-| **Apex unit tests** | `ContactServiceTest`, `EquipmentBookingControllerTest` | During `deploy-all.ps1`, per class (`RunSpecifiedTests`). |
-| **LWC Jest tests** | `npm run test:unit` (`sfdx-lwc-jest`); `equipmentBooking.test.js` | On demand and for related files at commit. |
-| **ESLint** | `npm run lint` | Pre-commit, for Aura and LWC JavaScript (`**/{aura,lwc}/**/*.js`). |
-| **Prettier** | `npm run prettier` / `npm run prettier:verify` | Pre-commit, for supported file types (`.cls`, `.cmp`, `.component`, `.css`, `.html`, `.js`, `.json`, `.md`, `.page`, `.trigger`, `.xml`, `.yaml`, `.yml`). |
-| **PR checklists** | Testing sections of PR templates and branch checklist | When a PR is opened. |
+| Check               | Tool or Command                                                   | When It Runs                                                                                                                                               |
+| ------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Apex unit tests** | `ContactServiceTest`, `EquipmentBookingControllerTest`            | During `deploy-all.ps1`, per class (`RunSpecifiedTests`).                                                                                                  |
+| **LWC Jest tests**  | `npm run test:unit` (`sfdx-lwc-jest`); `equipmentBooking.test.js` | On demand and for related files at commit.                                                                                                                 |
+| **ESLint**          | `npm run lint`                                                    | Pre-commit, for Aura and LWC JavaScript (`**/{aura,lwc}/**/*.js`).                                                                                         |
+| **Prettier**        | `npm run prettier` / `npm run prettier:verify`                    | Pre-commit, for supported file types (`.cls`, `.cmp`, `.component`, `.css`, `.html`, `.js`, `.json`, `.md`, `.page`, `.trigger`, `.xml`, `.yaml`, `.yml`). |
+| **PR checklists**   | Testing sections of PR templates and branch checklist             | When a PR is opened.                                                                                                                                       |
 
 Run `npm install` once in the project root so Git hooks (`post-checkout` and `pre-commit`), the project Salesforce CLI plugin (`sf deploy` and `sf validate`), `lint-staged`, ESLint, Prettier, and `sfdx-lwc-jest` tools are registered and available. (If you do not use `npm install`, run `git config core.hooksPath .githooks` for Git hooks and `sf plugins link scripts/sf-plugin --no-install` to register `sf deploy` and `sf validate`.)
 
@@ -398,23 +399,23 @@ Run `npm install` once in the project root so Git hooks (`post-checkout` and `pr
 
 ## 10. Glossary
 
-| Term | Explanation |
-| --- | --- |
-| **CI** | Continuous Integration: automatically check changes as they are proposed or committed. |
-| **CD** | Continuous Delivery/Deployment: prepare and promote tested changes through controlled release stages. |
+| Term                  | Explanation                                                                                                                         |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| **CI**                | Continuous Integration: automatically check changes as they are proposed or committed.                                              |
+| **CD**                | Continuous Delivery/Deployment: prepare and promote tested changes through controlled release stages.                               |
 | **Code and metadata** | Salesforce code (Apex, Lightning Web Components) and configuration (objects, fields, layouts) stored in Git and deployed to an org. |
-| **Sandbox** | A non-production Salesforce environment. In this project: `develop`, `feature`, `bugfix`, `hotfix`, and `release`. |
-| **Production** | The live Salesforce org. In this project: the `main` branch. |
-| **Git** | Distributed version-control system. |
-| **Repository** | Project files and their version history. |
-| **Branch** | Independent line of work in Git. |
-| **Commit** | Recorded set of source changes. |
-| **Source Control** | The VS Code view used to stage, commit, and push changes. |
-| **Pull Request (PR)** | Proposal to merge changes, with discussion and review. |
-| **Admin** | The person who reviews and approves a PR and merges it into `main`. |
-| **Runner** | Machine that executes GitHub Actions jobs. |
-| **Git hook** | Script that Git runs automatically, such as `post-checkout` or `pre-commit`. |
-| **`deploy-all.ps1`** | PowerShell script that deploys the project to Production in a fixed order. |
+| **Sandbox**           | A non-production Salesforce environment. In this project: `develop`, `feature`, `bugfix`, `hotfix`, and `release`.                  |
+| **Production**        | The live Salesforce org. In this project: the `main` branch.                                                                        |
+| **Git**               | Distributed version-control system.                                                                                                 |
+| **Repository**        | Project files and their version history.                                                                                            |
+| **Branch**            | Independent line of work in Git.                                                                                                    |
+| **Commit**            | Recorded set of source changes.                                                                                                     |
+| **Source Control**    | The VS Code view used to stage, commit, and push changes.                                                                           |
+| **Pull Request (PR)** | Proposal to merge changes, with discussion and review.                                                                              |
+| **Admin**             | The person who reviews and approves a PR and merges it into `main`.                                                                 |
+| **Runner**            | Machine that executes GitHub Actions jobs.                                                                                          |
+| **Git hook**          | Script that Git runs automatically, such as `post-checkout` or `pre-commit`.                                                        |
+| **`deploy-all.ps1`**  | PowerShell script that deploys the project to Production in a fixed order.                                                          |
 
 ---
 
