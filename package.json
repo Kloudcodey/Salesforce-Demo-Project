@@ -12,9 +12,10 @@
     "test:unit:coverage": "sfdx-lwc-jest --coverage",
     "prettier": "prettier --write \"**/*.{cls,cmp,component,css,html,js,json,md,page,trigger,xml,yaml,yml}\"",
     "prettier:verify": "prettier --check \"**/*.{cls,cmp,component,css,html,js,json,md,page,trigger,xml,yaml,yml}\"",
-    "prepare": "node scripts/setup-sf-plugin.js && (husky || git config core.hooksPath .githooks || true)",
+    "prepare": "node scripts/setup-sf-plugin.js && node scripts/setup-vscode-extension.js && (husky || git config core.hooksPath .githooks || true)",
     "hooks:setup": "git config core.hooksPath .githooks",
     "sf:setup": "node scripts/setup-sf-plugin.js",
+    "vscode:setup": "node scripts/setup-vscode-extension.js",
     "cicd:watch": "node scripts/watch-main-cicd.js --watch",
     "precommit": "lint-staged"
   },

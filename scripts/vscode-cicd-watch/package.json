@@ -1,0 +1,17 @@
+{
+  "name": "demoproject-cicd-watch",
+  "displayName": "DemoProject Main CI/CD Watcher",
+  "description": "Automatically opens a VS Code integrated terminal showing Validate & Deploy progress when main is pulled.",
+  "version": "1.0.0",
+  "publisher": "demoproject",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "workspaceContains:scripts/watch-main-cicd.js"
+  ],
+  "main": "./extension.js"
+}
