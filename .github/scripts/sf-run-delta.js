@@ -268,7 +268,8 @@ async function main() {
         recursive: true
       });
       if (deployId) {
-        const reportRes = runSfSync([
+        const covDir = path.join(workRoot, "cov-results");
+        const reportArgs = [
           "project",
           "deploy",
           "report",
@@ -277,9 +278,35 @@ async function main() {
           "--target-org",
           opts.org,
           "--json"
-        ]);
+        ];
+        if (!isDeploy) {
+          reportArgs.push(
+            "--coverage-formatters",
+            "json-summary",
+            "--results-dir",
+            covDir
+          );
+        }
+        const reportRes = runSfSync(reportArgs);
         if (reportRes.stdout) {
-          fs.writeFileSync(opts.reportOut, reportRes.stdout, "utf8");
+          let reportPayload = reportRes.stdout;
+          const covFile = path.join(
+            covDir,
+            "coverage",
+            "coverage-summary.json"
+          );
+          if (!isDeploy && fs.existsSync(covFile)) {
+            try {
+              const parsed = JSON.parse(reportRes.stdout);
+              parsed._coverageSummary = JSON.parse(
+                fs.readFileSync(covFile, "utf8")
+              );
+              reportPayload = JSON.stringify(parsed);
+            } catch {
+              // Keep raw reportRes.stdout
+            }
+          }
+          fs.writeFileSync(opts.reportOut, reportPayload, "utf8");
         }
       } else {
         fs.writeFileSync(
