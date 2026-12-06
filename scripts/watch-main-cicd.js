@@ -592,7 +592,7 @@ async function watchMode(repoRoot, targetSha) {
   console.log(
     "======================================================================"
   );
-  console.log(" Salesforce Production CI/CD (Delta Validate & Deploy)");
+  console.log(" Salesforce Production CI/CD (Validate & Deploy)");
   console.log(
     "======================================================================"
   );
