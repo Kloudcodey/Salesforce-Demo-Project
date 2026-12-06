@@ -466,7 +466,7 @@ async function watchMode(repoRoot, targetSha) {
   process.exitCode = finalExitCode;
 }
 
-function launcherMode() {
+async function launcherMode() {
   if (process.env.CI === "true" || process.env.GITHUB_ACTIONS === "true") {
     return;
   }
@@ -502,30 +502,50 @@ function launcherMode() {
     return;
   }
 
-  const launched = launchWatcherTerminal(repoRoot, headSha);
-  if (launched) {
-    console.log("Git: Pulled 'main' -> opened CI/CD monitor terminal.");
-  } else {
-    console.log(
-      "Git: Pulled 'main'. Run 'gh run watch' to monitor Validate & Deploy."
-    );
+  if (process.env.SF_PULL_WATCH_MODE === "window") {
+    const launched = launchWatcherTerminal(repoRoot, headSha);
+    if (launched) {
+      console.log("Git: Pulled 'main' -> opened CI/CD monitor terminal.");
+      return;
+    }
   }
+
+  // VS Code's Source Control GUI runs git in a hidden pipe; avoid hanging its spinner
+  const isVsCodeGuiGit =
+    Boolean(process.env.VSCODE_GIT_IPC_HANDLE) &&
+    !process.stdout.isTTY &&
+    !process.stderr.isTTY &&
+    !process.env.TERM_PROGRAM;
+
+  if (isVsCodeGuiGit) {
+    console.log(
+      "Git: Pulled 'main'. Run 'npm run cicd:watch' in the VS Code terminal to view Validate & Deploy progress."
+    );
+    return;
+  }
+
+  await watchMode(repoRoot, headSha);
 }
 
 async function main() {
   const args = process.argv.slice(2);
   if (args.includes("--watch")) {
-    const shaIdx = args.indexOf("--sha");
-    const targetSha =
-      shaIdx >= 0 && shaIdx + 1 < args.length ? args[shaIdx + 1] : "";
     const top = runCmd("git", ["rev-parse", "--show-toplevel"]);
     const repoRoot =
       top.status === 0 && top.stdout ? top.stdout : process.cwd();
+    const shaIdx = args.indexOf("--sha");
+    let targetSha =
+      shaIdx >= 0 && shaIdx + 1 < args.length ? args[shaIdx + 1] : "";
+    if (!targetSha) {
+      targetSha = runCmd("git", ["rev-parse", "HEAD"], {
+        cwd: repoRoot
+      }).stdout;
+    }
     await watchMode(repoRoot, targetSha);
     return;
   }
 
-  launcherMode();
+  await launcherMode();
 }
 
 main().catch((err) => {

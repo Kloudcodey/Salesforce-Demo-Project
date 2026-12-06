@@ -15,6 +15,7 @@
     "prepare": "node scripts/setup-sf-plugin.js && (husky || git config core.hooksPath .githooks || true)",
     "hooks:setup": "git config core.hooksPath .githooks",
     "sf:setup": "node scripts/setup-sf-plugin.js",
+    "cicd:watch": "node scripts/watch-main-cicd.js --watch",
     "precommit": "lint-staged"
   },
   "devDependencies": {
@@ -40,7 +41,7 @@
       "eslint"
     ],
     "**/lwc/**": [
-        "sfdx-lwc-jest -- --bail --findRelatedTests --passWithNoTests"
+      "sfdx-lwc-jest -- --bail --findRelatedTests --passWithNoTests"
     ]
   }
 }

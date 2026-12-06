@@ -6,7 +6,8 @@
     "**/.sfdx": true
   },
   "github-actions.workflows.pinned.workflows": [
-    ".github/workflows/pr-branch-checklist.yml"
+    ".github/workflows/pr-branch-checklist.yml",
+    ".github/workflows/validate-and-deploy-main.yml"
   ],
   "xml.preferences.showSchemaDocumentationType": "none",
   //"salesforcedx-vscode-apex-testing.retrieve-test-code-coverage": true
