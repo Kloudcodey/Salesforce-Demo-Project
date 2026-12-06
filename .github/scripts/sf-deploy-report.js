@@ -189,6 +189,7 @@ function main() {
         `  ${c.name.padEnd(maxLen)}  ${renderBar(c.pct)} ${pctStr} (${c.covered}/${c.total} lines)`
       );
     }
+    console.log("=== End Code Coverage ===");
   }
 
   if (!quiet) {

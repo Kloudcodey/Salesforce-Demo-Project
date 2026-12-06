@@ -382,10 +382,15 @@ function parseJobSalesforceSummary(rawLog) {
     if (/^=== Code Coverage ===$/i.test(trimmed)) {
       for (let j = i + 1; j < lines.length; j++) {
         const cLine = lines[j];
+        const cTrim = cLine.trim();
         if (
-          !cLine.trim() ||
-          cLine.trim().startsWith("===") ||
-          cLine.trim().startsWith("##[")
+          !cTrim ||
+          cTrim.startsWith("===") ||
+          cTrim.startsWith("##[") ||
+          /^Post job cleanup\.?$/i.test(cTrim) ||
+          /^Cleaning up orphan processes/i.test(cTrim) ||
+          /^\[command\]/i.test(cTrim) ||
+          !/\[[█░]+\]/.test(cTrim)
         ) {
           break;
         }
@@ -751,11 +756,35 @@ async function watchMode(repoRoot, targetSha) {
 
   if (currentRun.conclusion !== "success" && ghAuthed) {
     console.log("\nFailure Details:");
-    spawnSync(
-      ghExe,
-      ["run", "view", String(initialRun.id), "-R", repoSlug, "--log-failed"],
-      { stdio: "inherit" }
+    const failedJobs = currentJobs.filter(
+      (j) =>
+        j.conclusion && j.conclusion !== "success" && j.conclusion !== "skipped"
     );
+    for (const fj of failedJobs) {
+      const logLines = fetchJobLog(ghExe, repoSlug, fj.id)
+        .split(/\n/)
+        .map(cleanLogLine)
+        .filter((l) => {
+          const t = l.trim();
+          return (
+            t &&
+            !t.startsWith("##[") &&
+            !/^Post job cleanup\.?$/i.test(t) &&
+            !/^\[command\]/i.test(t) &&
+            !/^Cleaning up orphan processes/i.test(t) &&
+            !/^Terminate orphan process/i.test(t) &&
+            !/^Evaluate and set job outputs/i.test(t) &&
+            !/^Set output /i.test(t)
+          );
+        });
+      const tail = logLines.slice(-25);
+      if (tail.length > 0) {
+        console.log(`  [${fj.name}]`);
+        for (const l of tail) {
+          console.log(`  ${l}`);
+        }
+      }
+    }
   }
 
   process.exitCode = currentRun.conclusion === "success" ? 0 : 1;
