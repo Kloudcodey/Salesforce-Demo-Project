@@ -9,11 +9,6 @@ public with sharing class AccountService {
       throw new AccountServiceException('Account name is required.');
     }
 
-    // HELLO_1234
-    //HELLO-12334455
-    // Hello - 123123820948320948
-    // aidjoaisjdsiadjasojdais
-
     Account acc = new Account(Name = name, Industry = industry);
     insert acc;
 
