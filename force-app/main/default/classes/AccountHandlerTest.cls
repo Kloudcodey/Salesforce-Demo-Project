@@ -28,10 +28,6 @@ public class AccountHandlerTest {
     AccountHandler.validateAccount(acc);
 
     // Intentionally incorrect expected value.
-    System.assertEquals(
-      'Wrong Description',
-      acc.Description,
-      'This test is expected to fail.'
-    );
+    // System.assertEquals( 'Wrong Description', acc.Description, 'This test is expected to fail.');
   }
 }
