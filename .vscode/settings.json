@@ -10,5 +10,5 @@
     ".github/workflows/validate-and-deploy-main.yml"
   ],
   "xml.preferences.showSchemaDocumentationType": "none",
-  //"salesforcedx-vscode-apex-testing.retrieve-test-code-coverage": true
+  "salesforcedx-vscode-apex-testing.retrieve-test-code-coverage": true
 }
