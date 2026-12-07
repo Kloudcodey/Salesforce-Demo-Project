@@ -18,6 +18,14 @@ public with sharing class AccountService {
 
     return acc;
   }
+  //askdaskjdas
+  //askdaskjdas
+  //askdaskjdas
+  //askdaskjdas
+  //askdaskjdas
+  //askdaskjdas
+  //askdaskjdas
+  //askdaskjdas
 
   public static List<Account> getAccountsByIndustry(String industry) {
     return [
