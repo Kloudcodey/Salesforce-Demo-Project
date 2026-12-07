@@ -19,16 +19,6 @@ public with sharing class AccountService {
     return acc;
   }
 
-  // Hereojewopfjewopfjpewojfewojfpoewj
-// elkfnewkfnewknfew kfnewkfnewkfnewknf lefewlkfnwelknf
-  // Hereojewopfjewopfjpewojfewojfpoewj
-// elkfnewkfnewknfew kfnewkfnewkfnewknf lefewlkfnwelknf
-  // Hereojewopfjewopfjpewojfewojfpoewj
-// elkfnewkfnewknfew kfnewkfnewkfnewknf lefewlkfnwelknf
-  // Hereojewopfjewopfjpewojfewojfpoewj
-// elkfnewkfnewknfew kfnewkfnewkfnewknf lefewlkfnwelknf
-  // Hereojewopfjewopfjpewojfewojfpoewj
-// elkfnewkfnewknfew kfnewkfnewkfnewknf lefewlkfnwelknf
   public static List<Account> getAccountsByIndustry(String industry) {
     return [
       SELECT Id, Name, Industry, (SELECT Id, LastName FROM Contacts)
