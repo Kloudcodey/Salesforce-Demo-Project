@@ -70,7 +70,7 @@ jobs:
             RECOVERED_BASE=$(node -e '
               const { execFileSync } = require("node:child_process");
               async function run() {
-                const url = `https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/actions/workflows/validate-and-deploy-main.yml/runs?branch=main&event=push&per_page=15`;
+                const url = `https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/actions/workflows/validate-and-deploy-main.yml/runs?branch=main&event=push&per_page=30`;
                 const res = await fetch(url, {
                   headers: {
                     Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
@@ -85,7 +85,7 @@ jobs:
                 const beforeRun = runs.find((r) => r.head_sha === process.env.EVENT_BEFORE);
                 if (!beforeRun || beforeRun.conclusion !== "cancelled") return;
                 for (const r of runs) {
-                  if (r.status === "completed" && r.conclusion && r.conclusion !== "cancelled") {
+                  if (r.status === "completed" && r.conclusion === "success") {
                     try {
                       execFileSync("git", ["merge-base", "--is-ancestor", r.head_sha, "HEAD"]);
                       console.log(r.head_sha);
