@@ -1,7 +1,7 @@
 name: Apply pull request template
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened]
 
 permissions:
@@ -10,7 +10,8 @@ permissions:
 
 jobs:
   apply-template:
-    runs-on: windows-latest
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
     steps:
       - name: Apply template based on source branch
         uses: actions/github-script@v7
