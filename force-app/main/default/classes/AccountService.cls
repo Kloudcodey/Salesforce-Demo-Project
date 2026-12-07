@@ -26,6 +26,14 @@ public with sharing class AccountService {
   //askdaskjdas
   //askdaskjdas
   //askdaskjdas
+  //iutiugug
+  //iutiugug
+  //iutiugug
+  //iutiugug
+  //iutiugug
+  //iutiugug
+  //iutiugug
+  //iutiugug
 
   public static List<Account> getAccountsByIndustry(String industry) {
     return [
