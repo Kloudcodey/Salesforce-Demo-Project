@@ -34,6 +34,54 @@ public with sharing class AccountService {
   //iutiugug
   //iutiugug
   //iutiugug
+  //askdaskjdas
+  //askdaskjdas
+  //askdaskjdas
+  //askdaskjdas
+  //askdaskjdas
+  //askdaskjdas
+  //askdaskjdas
+  //askdaskjdas
+  //iutiugug
+  //iutiugug
+  //iutiugug
+  //iutiugug
+  //iutiugug
+  //iutiugug
+  //iutiugug
+  //iutiugug
+  //askdaskjdas
+  //askdaskjdas
+  //askdaskjdas
+  //askdaskjdas
+  //askdaskjdas
+  //askdaskjdas
+  //askdaskjdas
+  //askdaskjdas
+  //iutiugug
+  //iutiugug
+  //iutiugug
+  //iutiugug
+  //iutiugug
+  //iutiugug
+  //iutiugug
+  //iutiugug
+  //askdaskjdas
+  //askdaskjdas
+  //askdaskjdas
+  //askdaskjdas
+  //askdaskjdas
+  //askdaskjdas
+  //askdaskjdas
+  //askdaskjdas
+  //iutiugug
+  //iutiugug
+  //iutiugug
+  //iutiugug
+  //iutiugug
+  //iutiugug
+  //iutiugug
+  //iutiugug
 
   public static List<Account> getAccountsByIndustry(String industry) {
     return [
