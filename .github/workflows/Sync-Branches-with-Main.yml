@@ -18,12 +18,9 @@ on:
           - macos-latest
           - windows-latest
 
-# Minimum permissions required to read repo history, push branch updates,
-# and open a sync pull request when a direct merge is not possible
-# (requires Settings -> Actions -> General -> "Allow GitHub Actions to create and approve pull requests")
+# Only needs to read repo history and push branch updates (no PRs are created)
 permissions:
   contents: write
-  pull-requests: write
 
 # Queue concurrent runs rather than canceling mid-push to prevent partial syncs
 concurrency:
@@ -34,7 +31,6 @@ jobs:
   sync-branches:
     name: Synchronize Eligible Branches
     # Uses the selected OS on manual runs; defaults to ubuntu-latest on pushes.
-    # Change the fallback here to macos-latest, windows-latest, or a self-hosted label if preferred.
     runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
 
     steps:
@@ -44,7 +40,6 @@ jobs:
           ref: main
           # Full history is required so Git can always locate the merge base
           fetch-depth: 0
-          # Explicitly use GITHUB_TOKEN (prevents recursive workflow triggers)
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Configure cross-platform Git settings
@@ -59,8 +54,6 @@ jobs:
 
       - name: Discover and sync eligible branches
         shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
 
@@ -73,9 +66,6 @@ jobs:
           CONFLICTS=()
           PUSH_FAILED=()
           SKIPPED=()
-          PR_OPENED=()
-          PR_EXISTING=()
-          PR_FAILED=()
 
           is_excluded() {
             local candidate="$1"
@@ -85,6 +75,14 @@ jobs:
               fi
             done
             return 1
+          }
+
+          # Only these branch types receive updates from main
+          is_eligible() {
+            case "$1" in
+              develop|bugfix/*|hotfix/*|release/*|feature/*) return 0 ;;
+              *) return 1 ;;
+            esac
           }
 
           # Bash 3.2-safe (macOS) array formatter under `set -u`
@@ -99,35 +97,6 @@ jobs:
               out="${out}, ${item}"
             done
             echo "$out"
-          }
-
-          # Open (or reuse) a PR "main -> <branch>" so the update is never silently lost.
-          # Works for merge conflicts and for protected branches that reject direct pushes.
-          # The PR head is `main` itself, so it keeps updating as new commits land on main.
-          open_sync_pr() {
-            local target="$1"
-            local reason="$2"
-            local existing pr_out
-
-            existing=$(gh pr list --base "$target" --head main --state open \
-              --json number --jq '.[0].number // empty' 2>/dev/null || true)
-            if [[ -n "$existing" ]]; then
-              echo "Status: Sync PR #${existing} is already open for '$target'."
-              PR_EXISTING+=("${target} (#${existing})")
-              return 0
-            fi
-
-            if pr_out=$(gh pr create --base "$target" --head main \
-              --title "chore: sync main into ${target}" \
-              --body "Automated sync: \`main\` could not be merged into \`${target}\` directly (${reason}).
-
-          Resolve any conflicts (GitHub web editor or locally with \`git merge origin/main\` on \`${target}\`) and merge this PR with a **merge commit** (do not squash or rebase) so \`${target}\` stays in sync with \`main\`." 2>&1); then
-              echo "Status: Opened sync PR for '$target': $pr_out"
-              PR_OPENED+=("$target")
-            else
-              echo "::error::Could not open sync PR for '$target': $pr_out"
-              PR_FAILED+=("$target")
-            fi
           }
 
           echo "Running on OS: ${RUNNER_OS:-$(uname -s)}"
@@ -158,6 +127,11 @@ jobs:
               continue
             fi
 
+            if ! is_eligible "$branch"; then
+              echo "Skipping non-eligible branch: $branch"
+              continue
+            fi
+
             echo "::group::Processing branch: $branch"
 
             # Fetch the latest tip of the target branch (skip if deleted mid-run)
@@ -168,7 +142,7 @@ jobs:
               continue
             fi
 
-            # Efficiency check: skip if origin/main is already an ancestor of the target branch
+            # Skip if origin/main is already an ancestor of the target branch
             if git merge-base --is-ancestor origin/main "origin/${branch}"; then
               echo "Status: Already up to date with main. Skipping."
               UP_TO_DATE+=("$branch")
@@ -181,7 +155,6 @@ jobs:
 
             # Attempt a standard merge (preserves all target branch commits and history)
             if git merge --no-edit origin/main; then
-              # Verify the merge actually advanced the branch before pushing
               if [[ "$(git rev-parse HEAD)" == "$(git rev-parse "origin/${branch}")" ]]; then
                 echo "Status: No changes introduced after merge. Skipping push."
                 UP_TO_DATE+=("$branch")
@@ -191,18 +164,15 @@ jobs:
                   echo "Status: Successfully merged main and pushed to origin/${branch}."
                   SYNCED+=("$branch")
                 else
-                  echo "::warning::Push failed for '$branch' (possible branch protection or concurrent update). Falling back to a sync PR."
+                  echo "::error::Push failed for '$branch' (possible branch protection or concurrent update)."
                   PUSH_FAILED+=("$branch")
-                  open_sync_pr "$branch" "direct push was rejected, e.g. branch protection"
                 fi
               fi
             else
-              # Capture conflict details before aborting
               CONFLICTED_FILES=$(git diff --name-only --diff-filter=U | tr -d '\r' || true)
-              echo "::warning::Merge conflict detected on branch '$branch'. Skipping without modifying remote."
+              echo "::error::Merge conflict on branch '$branch'. Remote left unchanged."
               echo "Conflicting files:"
               echo "${CONFLICTED_FILES:-"(unable to determine conflicting files)"}"
-              git status --short
 
               # Abort merge and restore a clean working tree for the next branch
               git merge --abort || true
@@ -210,7 +180,6 @@ jobs:
               git clean -fd
 
               CONFLICTS+=("$branch")
-              open_sync_pr "$branch" "merge conflict in: $(echo "${CONFLICTED_FILES:-unknown files}" | tr '\n' ' ')"
             fi
 
             echo "::endgroup::"
@@ -230,9 +199,6 @@ jobs:
           | Merge conflict (skipped) | ${#CONFLICTS[@]} | $(format_branches ${CONFLICTS[@]+"${CONFLICTS[@]}"}) |
           | Push failed | ${#PUSH_FAILED[@]} | $(format_branches ${PUSH_FAILED[@]+"${PUSH_FAILED[@]}"}) |
           | Skipped (unavailable) | ${#SKIPPED[@]} | $(format_branches ${SKIPPED[@]+"${SKIPPED[@]}"}) |
-          | Sync PR opened | ${#PR_OPENED[@]} | $(format_branches ${PR_OPENED[@]+"${PR_OPENED[@]}"}) |
-          | Sync PR already open | ${#PR_EXISTING[@]} | $(format_branches ${PR_EXISTING[@]+"${PR_EXISTING[@]}"}) |
-          | Sync PR could not be opened | ${#PR_FAILED[@]} | $(format_branches ${PR_FAILED[@]+"${PR_FAILED[@]}"}) |
           EOF
           )
 
@@ -242,9 +208,8 @@ jobs:
             echo "$SUMMARY"
           fi
 
-          # Make unresolved drift visible: fail only when a branch could not be synced
-          # and no PR exists to track it.
-          if [[ ${#PR_FAILED[@]} -gt 0 ]]; then
-            echo "::error::Could not sync or open a PR for: ${PR_FAILED[*]}"
+          # With no PR fallback, fail the run so unresolved drift is visible
+          if [[ ${#CONFLICTS[@]} -gt 0 || ${#PUSH_FAILED[@]} -gt 0 ]]; then
+            echo "::error::Sync incomplete. Conflicts: ${CONFLICTS[*]:-none}. Push failed: ${PUSH_FAILED[*]:-none}."
             exit 1
           fi
