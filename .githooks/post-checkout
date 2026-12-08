@@ -16,13 +16,11 @@ case "$BRANCH" in
     ENV_NAME="production"
     ENV_VAR="SF_PROD_ORG"
     GIT_KEY="sf.prod-org"
-    DEFAULT_USERNAME="tauheed.ansari_ctvxbo4s9upoqn@kloudcodey.com"
     ;;
   develop|develop/*|bugfix*|hotfix*|release*|feature*)
     ENV_NAME="sandbox"
     ENV_VAR="SF_SANDBOX_ORG"
     GIT_KEY="sf.sandbox-org"
-    DEFAULT_USERNAME="tauheed.ansari_ctvxbo4s9upoqn@kloudcodey.com.demobox"
     ;;
   *)
     echo "No org mapping for '$BRANCH'"
@@ -112,13 +110,10 @@ if [ -n "$OVERRIDE_USERNAME" ]; then
   exit 0
 fi
 
-# Fall back to the default project username for this environment
-if set_target_org "$DEFAULT_USERNAME"; then
-  echo "Git: Branch '$BRANCH' -> default org set to username '$DEFAULT_USERNAME'"
-  exit 0
-fi
-
-echo "Git: Warning - no authenticated $ENV_NAME org found for branch '$BRANCH' (username '$DEFAULT_USERNAME')." >&2
-echo "Authenticate as that user (sf org login web) or set your laptop's mapping:" >&2
+# No per-laptop username configured. Do NOT guess a shared/hardcoded user:
+# usernames are unique per person. Tell the contributor exactly what to run.
+echo "Git: Warning - no $ENV_NAME org username configured for branch '$BRANCH'; target-org was NOT changed." >&2
+echo "Set it once on this laptop (use YOUR Salesforce username):" >&2
 echo "  git config $GIT_KEY <your-org-username>" >&2
+echo "or set $ENV_VAR in .env, then authenticate: sf org login web --instance-url <url>" >&2
 exit 0
