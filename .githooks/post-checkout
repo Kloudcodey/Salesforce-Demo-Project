@@ -29,7 +29,7 @@ case "$BRANCH" in
 esac
 
 # Extend PATH for GUI Git clients (VS Code, GitHub Desktop, Sourcetree, etc.)
-if ! command -v sf >/dev/null 2>&1; then
+extend_gui_path() {
   for dir in \
     "/opt/homebrew/bin" \
     "/usr/local/bin" \
@@ -39,8 +39,10 @@ if ! command -v sf >/dev/null 2>&1; then
     "$HOME/.asdf/shims" \
     "$HOME/AppData/Roaming/npm" \
     "$HOME/AppData/Local/sf/bin" \
+    "$HOME/AppData/Local/Programs/nodejs" \
     "/c/Program Files/sf/bin" \
-    "/c/Program Files (x86)/sf/bin"; do
+    "/c/Program Files (x86)/sf/bin" \
+    "/c/Program Files/nodejs"; do
     if [ -d "$dir" ]; then
       PATH="$PATH:$dir"
     fi
@@ -51,13 +53,29 @@ if ! command -v sf >/dev/null 2>&1; then
       PATH="$PATH:$nvm_bin"
     fi
   fi
-  if [ -n "${PROGRAMFILES:-}" ] && command -v cygpath >/dev/null 2>&1; then
-    win_sf_dir="$(cygpath -u "$PROGRAMFILES")/sf/bin"
-    if [ -d "$win_sf_dir" ]; then
-      PATH="$PATH:$win_sf_dir"
-    fi
+  if command -v cygpath >/dev/null 2>&1; then
+    for win_dir in \
+      "${PROGRAMFILES:-}/sf/bin" \
+      "${PROGRAMFILES:-}/nodejs" \
+      "${ProgramW6432:-}/sf/bin" \
+      "${ProgramW6432:-}/nodejs" \
+      "${LOCALAPPDATA:-}/sf/bin" \
+      "${LOCALAPPDATA:-}/Programs/nodejs" \
+      "${APPDATA:-}/npm"; do
+      case "$win_dir" in
+        /*) continue ;;
+      esac
+      posix_dir=$(cygpath -u "$win_dir" 2>/dev/null) || true
+      if [ -n "$posix_dir" ] && [ -d "$posix_dir" ]; then
+        PATH="$PATH:$posix_dir"
+      fi
+    done
   fi
   export PATH
+}
+
+if ! command -v sf >/dev/null 2>&1 || ! command -v node >/dev/null 2>&1; then
+  extend_gui_path
 fi
 
 if ! command -v sf >/dev/null 2>&1; then
@@ -95,7 +113,7 @@ if [ -z "$OVERRIDE_ORG" ] && [ -f "$REPO_ROOT/.env" ]; then
 fi
 
 if [ -z "$OVERRIDE_ORG" ]; then
-  OVERRIDE_ORG=$(git config --get "$GIT_KEY" 2>/dev/null) || true
+  OVERRIDE_ORG=$(git config --get "$GIT_KEY" 2>/dev/null | tr -d '\r' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//') || true
 fi
 
 if [ -n "$OVERRIDE_ORG" ]; then
