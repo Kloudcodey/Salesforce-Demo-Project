@@ -29,7 +29,7 @@ concurrency:
 
 jobs:
   sync-branches:
-    name: Synchronize Eligible Branches
+    name: Synchronize Remote Branches
     # Uses the selected OS on manual runs; defaults to ubuntu-latest on pushes.
     runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
 
@@ -52,7 +52,7 @@ jobs:
           # Prevent path-length failures on Windows repositories with deep directory trees
           git config core.longpaths true
 
-      - name: Discover and sync eligible branches
+      - name: Discover and sync remote branches
         shell: bash
         run: |
           set -euo pipefail
@@ -66,7 +66,6 @@ jobs:
           CONFLICTS=()
           PUSH_FAILED=()
           SKIPPED=()
-          NOT_ELIGIBLE=()
 
           is_excluded() {
             local candidate="$1"
@@ -76,17 +75,6 @@ jobs:
               fi
             done
             return 1
-          }
-
-          # Only these branch types receive updates from main (case-insensitive).
-          # Accepts "/", "-" or "_" after the prefix, e.g. feature/x, Feature-x, release_1.2
-          is_eligible() {
-            local lower
-            lower=$(echo "$1" | tr '[:upper:]' '[:lower:]')
-            case "$lower" in
-              develop|bugfix[/_-]*|hotfix[/_-]*|release[/_-]*|feature[/_-]*) return 0 ;;
-              *) return 1 ;;
-            esac
           }
 
           # Bash 3.2-safe (macOS) array formatter under `set -u`
@@ -129,12 +117,6 @@ jobs:
           for branch in "${REMOTE_BRANCHES[@]+"${REMOTE_BRANCHES[@]}"}"; do
             if is_excluded "$branch"; then
               echo "Skipping excluded branch: $branch"
-              continue
-            fi
-
-            if ! is_eligible "$branch"; then
-              echo "Skipping non-eligible branch (name does not match filter): $branch"
-              NOT_ELIGIBLE+=("$branch")
               continue
             fi
 
@@ -205,7 +187,6 @@ jobs:
           | Merge conflict (skipped) | ${#CONFLICTS[@]} | $(format_branches ${CONFLICTS[@]+"${CONFLICTS[@]}"}) |
           | Push failed | ${#PUSH_FAILED[@]} | $(format_branches ${PUSH_FAILED[@]+"${PUSH_FAILED[@]}"}) |
           | Skipped (unavailable) | ${#SKIPPED[@]} | $(format_branches ${SKIPPED[@]+"${SKIPPED[@]}"}) |
-          | Not eligible (name filter) | ${#NOT_ELIGIBLE[@]} | $(format_branches ${NOT_ELIGIBLE[@]+"${NOT_ELIGIBLE[@]}"}) |
           EOF
           )
 
