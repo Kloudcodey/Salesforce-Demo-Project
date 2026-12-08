@@ -66,6 +66,7 @@ jobs:
           CONFLICTS=()
           PUSH_FAILED=()
           SKIPPED=()
+          NOT_ELIGIBLE=()
 
           is_excluded() {
             local candidate="$1"
@@ -77,10 +78,13 @@ jobs:
             return 1
           }
 
-          # Only these branch types receive updates from main
+          # Only these branch types receive updates from main (case-insensitive).
+          # Accepts "/", "-" or "_" after the prefix, e.g. feature/x, Feature-x, release_1.2
           is_eligible() {
-            case "$1" in
-              develop|bugfix/*|hotfix/*|release/*|feature/*) return 0 ;;
+            local lower
+            lower=$(echo "$1" | tr '[:upper:]' '[:lower:]')
+            case "$lower" in
+              develop|bugfix[/_-]*|hotfix[/_-]*|release[/_-]*|feature[/_-]*) return 0 ;;
               *) return 1 ;;
             esac
           }
@@ -119,7 +123,8 @@ jobs:
               | sort
           )
 
-          echo "Discovered ${#REMOTE_BRANCHES[@]} remote branch(es)."
+          echo "Discovered ${#REMOTE_BRANCHES[@]} remote branch(es):"
+          printf '  - %s\n' "${REMOTE_BRANCHES[@]+"${REMOTE_BRANCHES[@]}"}"
 
           for branch in "${REMOTE_BRANCHES[@]+"${REMOTE_BRANCHES[@]}"}"; do
             if is_excluded "$branch"; then
@@ -128,7 +133,8 @@ jobs:
             fi
 
             if ! is_eligible "$branch"; then
-              echo "Skipping non-eligible branch: $branch"
+              echo "Skipping non-eligible branch (name does not match filter): $branch"
+              NOT_ELIGIBLE+=("$branch")
               continue
             fi
 
@@ -199,6 +205,7 @@ jobs:
           | Merge conflict (skipped) | ${#CONFLICTS[@]} | $(format_branches ${CONFLICTS[@]+"${CONFLICTS[@]}"}) |
           | Push failed | ${#PUSH_FAILED[@]} | $(format_branches ${PUSH_FAILED[@]+"${PUSH_FAILED[@]}"}) |
           | Skipped (unavailable) | ${#SKIPPED[@]} | $(format_branches ${SKIPPED[@]+"${SKIPPED[@]}"}) |
+          | Not eligible (name filter) | ${#NOT_ELIGIBLE[@]} | $(format_branches ${NOT_ELIGIBLE[@]+"${NOT_ELIGIBLE[@]}"}) |
           EOF
           )
 
@@ -208,12 +215,8 @@ jobs:
             echo "$SUMMARY"
           fi
 
-          # With no PR fallback, fail the run so unresolved drift is visible
+          # Fail the run so unresolved drift is visible
           if [[ ${#CONFLICTS[@]} -gt 0 || ${#PUSH_FAILED[@]} -gt 0 ]]; then
             echo "::error::Sync incomplete. Conflicts: ${CONFLICTS[*]:-none}. Push failed: ${PUSH_FAILED[*]:-none}."
             exit 1
           fi
-          # fi
-          # fi
-          # fi
-          # fi
