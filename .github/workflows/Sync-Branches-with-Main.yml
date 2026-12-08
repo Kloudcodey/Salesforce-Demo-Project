@@ -18,9 +18,12 @@ on:
           - macos-latest
           - windows-latest
 
-# Minimum permissions required to read repo history and push branch updates
+# Minimum permissions required to read repo history, push branch updates,
+# and open a sync pull request when a direct merge is not possible
+# (requires Settings -> Actions -> General -> "Allow GitHub Actions to create and approve pull requests")
 permissions:
   contents: write
+  pull-requests: write
 
 # Queue concurrent runs rather than canceling mid-push to prevent partial syncs
 concurrency:
@@ -56,6 +59,8 @@ jobs:
 
       - name: Discover and sync eligible branches
         shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
 
@@ -68,6 +73,9 @@ jobs:
           CONFLICTS=()
           PUSH_FAILED=()
           SKIPPED=()
+          PR_OPENED=()
+          PR_EXISTING=()
+          PR_FAILED=()
 
           is_excluded() {
             local candidate="$1"
@@ -91,6 +99,35 @@ jobs:
               out="${out}, ${item}"
             done
             echo "$out"
+          }
+
+          # Open (or reuse) a PR "main -> <branch>" so the update is never silently lost.
+          # Works for merge conflicts and for protected branches that reject direct pushes.
+          # The PR head is `main` itself, so it keeps updating as new commits land on main.
+          open_sync_pr() {
+            local target="$1"
+            local reason="$2"
+            local existing pr_out
+
+            existing=$(gh pr list --base "$target" --head main --state open \
+              --json number --jq '.[0].number // empty' 2>/dev/null || true)
+            if [[ -n "$existing" ]]; then
+              echo "Status: Sync PR #${existing} is already open for '$target'."
+              PR_EXISTING+=("${target} (#${existing})")
+              return 0
+            fi
+
+            if pr_out=$(gh pr create --base "$target" --head main \
+              --title "chore: sync main into ${target}" \
+              --body "Automated sync: \`main\` could not be merged into \`${target}\` directly (${reason}).
+
+          Resolve any conflicts (GitHub web editor or locally with \`git merge origin/main\` on \`${target}\`) and merge this PR with a **merge commit** (do not squash or rebase) so \`${target}\` stays in sync with \`main\`." 2>&1); then
+              echo "Status: Opened sync PR for '$target': $pr_out"
+              PR_OPENED+=("$target")
+            else
+              echo "::error::Could not open sync PR for '$target': $pr_out"
+              PR_FAILED+=("$target")
+            fi
           }
 
           echo "Running on OS: ${RUNNER_OS:-$(uname -s)}"
@@ -154,8 +191,9 @@ jobs:
                   echo "Status: Successfully merged main and pushed to origin/${branch}."
                   SYNCED+=("$branch")
                 else
-                  echo "::warning::Push failed for '$branch' (possible branch protection or concurrent update)."
+                  echo "::warning::Push failed for '$branch' (possible branch protection or concurrent update). Falling back to a sync PR."
                   PUSH_FAILED+=("$branch")
+                  open_sync_pr "$branch" "direct push was rejected, e.g. branch protection"
                 fi
               fi
             else
@@ -172,6 +210,7 @@ jobs:
               git clean -fd
 
               CONFLICTS+=("$branch")
+              open_sync_pr "$branch" "merge conflict in: $(echo "${CONFLICTED_FILES:-unknown files}" | tr '\n' ' ')"
             fi
 
             echo "::endgroup::"
@@ -191,6 +230,9 @@ jobs:
           | Merge conflict (skipped) | ${#CONFLICTS[@]} | $(format_branches ${CONFLICTS[@]+"${CONFLICTS[@]}"}) |
           | Push failed | ${#PUSH_FAILED[@]} | $(format_branches ${PUSH_FAILED[@]+"${PUSH_FAILED[@]}"}) |
           | Skipped (unavailable) | ${#SKIPPED[@]} | $(format_branches ${SKIPPED[@]+"${SKIPPED[@]}"}) |
+          | Sync PR opened | ${#PR_OPENED[@]} | $(format_branches ${PR_OPENED[@]+"${PR_OPENED[@]}"}) |
+          | Sync PR already open | ${#PR_EXISTING[@]} | $(format_branches ${PR_EXISTING[@]+"${PR_EXISTING[@]}"}) |
+          | Sync PR could not be opened | ${#PR_FAILED[@]} | $(format_branches ${PR_FAILED[@]+"${PR_FAILED[@]}"}) |
           EOF
           )
 
@@ -198,4 +240,11 @@ jobs:
             echo "$SUMMARY" | tee -a "$GITHUB_STEP_SUMMARY"
           else
             echo "$SUMMARY"
+          fi
+
+          # Make unresolved drift visible: fail only when a branch could not be synced
+          # and no PR exists to track it.
+          if [[ ${#PR_FAILED[@]} -gt 0 ]]; then
+            echo "::error::Could not sync or open a PR for: ${PR_FAILED[*]}"
+            exit 1
           fi
