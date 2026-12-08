@@ -524,51 +524,65 @@ function computePipelineProgress(run, jobs) {
 }
 
 /**
- * Resolve the Production org USERNAME: SF_PROD_ORG env -> .env -> git config sf.prod-org -> config/orgs.json.
- * Returns "" when not configured (sf then falls back to the default target-org).
+ * Resolve the Production org alias/username:
+ * SF_PROD_ORG env -> .env -> git config sf.prod-org -> config/orgs.json (if authenticated) -> auto-detect.
+ * Returns "" when not configured or not authenticated (sf then falls back to the default target-org).
  */
 function resolveProdOrgUsername(repoRoot) {
+  let override = "";
   if (process.env.SF_PROD_ORG && process.env.SF_PROD_ORG.trim()) {
-    return process.env.SF_PROD_ORG.trim();
+    override = process.env.SF_PROD_ORG.trim();
   }
-  try {
-    const envPath = path.join(repoRoot, ".env");
-    if (fs.existsSync(envPath)) {
-      const lines = fs.readFileSync(envPath, "utf8").split(/\r?\n/);
-      for (let i = lines.length - 1; i >= 0; i--) {
-        const m = lines[i].match(
-          /^\s*(?:export\s+)?SF_PROD_ORG\s*=\s*(.+?)\s*$/
-        );
-        if (m) {
-          const val = m[1].replace(/^["']|["']$/g, "").trim();
-          if (val) {
-            return val;
+  if (!override) {
+    try {
+      const envPath = path.join(repoRoot, ".env");
+      if (fs.existsSync(envPath)) {
+        const lines = fs.readFileSync(envPath, "utf8").split(/\r?\n/);
+        for (let i = lines.length - 1; i >= 0; i--) {
+          const m = lines[i].match(
+            /^\s*(?:export\s+)?SF_PROD_ORG\s*=\s*(.+?)\s*$/
+          );
+          if (m) {
+            const val = m[1].replace(/^["']|["']$/g, "").trim();
+            if (val) {
+              override = val;
+              break;
+            }
           }
         }
       }
+    } catch {
+      // Ignore unreadable .env.
     }
-  } catch {
-    // Ignore unreadable .env.
   }
-  const res = spawnSync("git", ["config", "--get", "sf.prod-org"], {
-    cwd: repoRoot,
-    encoding: "utf8"
-  });
-  if (res.status === 0 && String(res.stdout || "").trim()) {
-    return String(res.stdout).trim();
+  if (!override) {
+    const res = spawnSync("git", ["config", "--get", "sf.prod-org"], {
+      cwd: repoRoot,
+      encoding: "utf8"
+    });
+    if (res.status === 0 && String(res.stdout || "").trim()) {
+      override = String(res.stdout).trim();
+    }
   }
+
   try {
-    const cfgPath = path.join(repoRoot, "config", "orgs.json");
-    if (fs.existsSync(cfgPath)) {
-      const cfg = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
-      if (cfg && typeof cfg.production === "string" && cfg.production.trim()) {
-        return cfg.production.trim();
+    const resolverPath = path.join(repoRoot, ".githooks", "resolve-org.js");
+    if (fs.existsSync(resolverPath)) {
+      const { resolveOrg } = require(resolverPath);
+      const resolved = resolveOrg({
+        env: "production",
+        repo: repoRoot,
+        override
+      });
+      if (resolved && resolved.ok && resolved.target) {
+        return resolved.target;
       }
     }
   } catch {
-    // Ignore unreadable config/orgs.json.
+    // Fall back to explicit override if resolver fails.
   }
-  return "";
+
+  return override || "";
 }
 
 /**

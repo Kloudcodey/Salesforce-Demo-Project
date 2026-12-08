@@ -196,19 +196,33 @@ function findMatchingTestClass(name, testNames) {
 }
 
 /**
- * Determine Apex test flags only when the delta contains Apex classes or triggers.
- * Production orgs reject NoTestRun whenever Apex metadata is included.
+ * Determine Apex test flags only when the delta contains or deletes Apex classes or triggers.
+ * Production orgs reject NoTestRun whenever Apex metadata is included or deleted.
  * @param {string[]} sourceDirs
  * @param {string[]} repoTestClasses
+ * @param {string[]} deletedPaths
  * @returns {string[] | null}
  */
-function resolveApexTestArgs(sourceDirs, repoTestClasses) {
+function resolveApexTestArgs(sourceDirs, repoTestClasses, deletedPaths = []) {
   const apexPaths = sourceDirs.filter(isApexSourcePath);
-  if (apexPaths.length === 0) {
+  const hasDeletedApex = (Array.isArray(deletedPaths) ? deletedPaths : []).some(
+    isApexSourcePath
+  );
+  if (apexPaths.length === 0 && !hasDeletedApex) {
     return null;
   }
 
   const allTests = Array.isArray(repoTestClasses) ? repoTestClasses : [];
+  if (apexPaths.length === 0 && hasDeletedApex) {
+    if (allTests.length > 0) {
+      const args = ["--test-level", "RunSpecifiedTests"];
+      for (const cls of allTests) {
+        args.push("--tests", cls);
+      }
+      return args;
+    }
+    return ["--test-level", "RunLocalTests"];
+  }
   const selectedTests = new Set();
   let hasUnmatchedApex = false;
 
@@ -267,7 +281,8 @@ function buildDeltaCommandArgs(
   opts,
   destructivePath,
   manifestPath,
-  testClasses
+  testClasses,
+  deletedPaths = []
 ) {
   const args = ["project", "deploy", isDeploy ? "start" : "validate"];
 
@@ -283,7 +298,7 @@ function buildDeltaCommandArgs(
     args.push("--post-destructive-changes", destructivePath);
   }
 
-  const apexTestArgs = resolveApexTestArgs(sourceDirs, testClasses);
+  const apexTestArgs = resolveApexTestArgs(sourceDirs, testClasses, deletedPaths);
   if (apexTestArgs) {
     args.push(...apexTestArgs);
   } else if (!isDeploy) {
@@ -381,7 +396,8 @@ async function main() {
       opts,
       destructivePath,
       sourceDirs.length === 0 ? manifestPath : null,
-      plan.testClasses
+      plan.testClasses,
+      plan.deletedPaths
     );
 
     if (opts.dryRun) {

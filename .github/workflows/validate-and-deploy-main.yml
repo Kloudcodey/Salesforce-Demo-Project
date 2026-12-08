@@ -130,13 +130,28 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "${SF_PROD_AUTH_URL:-}" ]]; then
-            echo "::error::Missing repository secret SF_PROD_AUTH_URL. Generate it locally with 'sf org auth show-sfdx-auth-url --target-org <prod-username> --json' and add it in GitHub Settings -> Secrets and variables -> Actions."
+            echo "::error::Missing repository secret SF_PROD_AUTH_URL. Generate it locally with 'sf org auth show-sfdx-auth-url --target-org <prod-username> --no-prompt --json' and add it in GitHub Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+          CLEAN_AUTH_URL=$(node -e '
+            let raw = (process.env.SF_PROD_AUTH_URL || "").trim();
+            if (raw.startsWith("{")) {
+              try {
+                const parsed = JSON.parse(raw);
+                raw = (parsed.result && parsed.result.sfdxAuthUrl) || parsed.sfdxAuthUrl || raw;
+              } catch {}
+            }
+            raw = String(raw).trim().replace(/^["\x27]|["\x27]$/g, "").trim();
+            process.stdout.write(raw);
+          ')
+          if [[ -z "$CLEAN_AUTH_URL" ]]; then
+            echo "::error::SF_PROD_AUTH_URL is empty after trimming whitespace."
             exit 1
           fi
           AUTH_FILE="${RUNNER_TEMP}/sf-prod-auth.url"
           trap 'rm -f "$AUTH_FILE"' EXIT
           umask 077
-          printf '%s' "$SF_PROD_AUTH_URL" > "$AUTH_FILE"
+          printf '%s' "$CLEAN_AUTH_URL" > "$AUTH_FILE"
           LOGIN_JSON="$(sf org login sfdx-url --sfdx-url-file "$AUTH_FILE" --alias DemoProduction --set-default --json)"
           SF_PROD_USERNAME="$(printf '%s' "$LOGIN_JSON" | jq -r '.result.username // empty')"
           if [[ -z "$SF_PROD_USERNAME" ]]; then
@@ -198,10 +213,25 @@ jobs:
             echo "::error::Missing repository secret SF_PROD_AUTH_URL."
             exit 1
           fi
+          CLEAN_AUTH_URL=$(node -e '
+            let raw = (process.env.SF_PROD_AUTH_URL || "").trim();
+            if (raw.startsWith("{")) {
+              try {
+                const parsed = JSON.parse(raw);
+                raw = (parsed.result && parsed.result.sfdxAuthUrl) || parsed.sfdxAuthUrl || raw;
+              } catch {}
+            }
+            raw = String(raw).trim().replace(/^["\x27]|["\x27]$/g, "").trim();
+            process.stdout.write(raw);
+          ')
+          if [[ -z "$CLEAN_AUTH_URL" ]]; then
+            echo "::error::SF_PROD_AUTH_URL is empty after trimming whitespace."
+            exit 1
+          fi
           AUTH_FILE="${RUNNER_TEMP}/sf-prod-auth.url"
           trap 'rm -f "$AUTH_FILE"' EXIT
           umask 077
-          printf '%s' "$SF_PROD_AUTH_URL" > "$AUTH_FILE"
+          printf '%s' "$CLEAN_AUTH_URL" > "$AUTH_FILE"
           LOGIN_JSON="$(sf org login sfdx-url --sfdx-url-file "$AUTH_FILE" --alias DemoProduction --set-default --json)"
           SF_PROD_USERNAME="$(printf '%s' "$LOGIN_JSON" | jq -r '.result.username // empty')"
           if [[ -z "$SF_PROD_USERNAME" ]]; then
