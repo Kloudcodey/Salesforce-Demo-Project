@@ -3,14 +3,27 @@
 REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || exit 1
 cd "$REPO_ROOT" || exit 1
 
-if ! command -v npm >/dev/null 2>&1; then
+# Extend PATH for GUI Git clients (VS Code, GitHub Desktop, Sourcetree, GitKraken, etc.)
+extend_gui_path() {
   for dir in \
     "/opt/homebrew/bin" \
     "/usr/local/bin" \
+    "/home/linuxbrew/.linuxbrew/bin" \
+    "/snap/bin" \
     "$HOME/.local/bin" \
+    "$HOME/.npm-global/bin" \
     "$HOME/.volta/bin" \
+    "$HOME/.asdf/shims" \
+    "$HOME/.local/share/mise/shims" \
+    "$HOME/.nodenv/shims" \
+    "$HOME/.fnm/aliases/default/bin" \
     "$HOME/AppData/Roaming/npm" \
-    "/c/Program Files/nodejs"; do
+    "$HOME/AppData/Local/Programs/nodejs" \
+    "$HOME/AppData/Local/Volta/bin" \
+    "$HOME/scoop/shims" \
+    "/c/Program Files/nodejs" \
+    "/c/Program Files (x86)/nodejs" \
+    "/c/ProgramData/chocolatey/bin"; do
     if [ -d "$dir" ]; then
       PATH="$PATH:$dir"
     fi
@@ -21,7 +34,32 @@ if ! command -v npm >/dev/null 2>&1; then
       PATH="$PATH:$nvm_bin"
     fi
   fi
+  if command -v cygpath >/dev/null 2>&1; then
+    prog86=$(printenv "PROGRAMFILES(X86)" 2>/dev/null || true)
+    for win_dir in \
+      "${PROGRAMFILES:-}/nodejs" \
+      "${ProgramW6432:-}/nodejs" \
+      "${prog86:-}/nodejs" \
+      "${LOCALAPPDATA:-}/Programs/nodejs" \
+      "${LOCALAPPDATA:-}/Volta/bin" \
+      "${APPDATA:-}/npm" \
+      "${USERPROFILE:-}/scoop/shims" \
+      "${NVM_SYMLINK:-}" \
+      "${FNM_MULTISHELL_PATH:-}"; do
+      case "$win_dir" in
+        ""|/*) continue ;;
+      esac
+      posix_dir=$(cygpath -u "$win_dir" 2>/dev/null) || true
+      if [ -n "$posix_dir" ] && [ -d "$posix_dir" ]; then
+        PATH="$PATH:$posix_dir"
+      fi
+    done
+  fi
   export PATH
+}
+
+if ! command -v npm >/dev/null 2>&1 || ! command -v node >/dev/null 2>&1; then
+  extend_gui_path
 fi
 
 if ! command -v npm >/dev/null 2>&1; then

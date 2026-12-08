@@ -410,28 +410,55 @@ function readOrgFromConfig(repoRoot, envKey) {
  */
 function resolveOrgUsername(repoRoot, cfg) {
   const { envVar, gitKey, configKey, label } = cfg;
+  let override = "";
   if (process.env[envVar] && process.env[envVar].trim()) {
-    return process.env[envVar].trim();
+    override = process.env[envVar].trim();
   }
 
-  const envPath = path.join(repoRoot, ".env");
-  if (fs.existsSync(envPath)) {
-    const lines = fs.readFileSync(envPath, "utf8").split(/\r?\n/);
-    const re = new RegExp(`^\\s*(?:export\\s+)?${envVar}\\s*=\\s*(.+?)\\s*$`);
-    for (let i = lines.length - 1; i >= 0; i--) {
-      const m = lines[i].match(re);
-      if (m) {
-        const val = m[1].replace(/^["']|["']$/g, "").trim();
-        if (val) {
-          return val;
+  if (!override) {
+    const envPath = path.join(repoRoot, ".env");
+    if (fs.existsSync(envPath)) {
+      const lines = fs.readFileSync(envPath, "utf8").split(/\r?\n/);
+      const re = new RegExp(`^\\s*(?:export\\s+)?${envVar}\\s*=\\s*(.+?)\\s*$`);
+      for (let i = lines.length - 1; i >= 0; i--) {
+        const m = lines[i].match(re);
+        if (m) {
+          const val = m[1].replace(/^["']|["']$/g, "").trim();
+          if (val) {
+            override = val;
+            break;
+          }
         }
       }
     }
   }
 
-  const gitCfg = runGit(["config", "--get", gitKey], repoRoot);
-  if (gitCfg.status === 0 && gitCfg.stdout.trim()) {
-    return gitCfg.stdout.trim();
+  if (!override) {
+    const gitCfg = runGit(["config", "--get", gitKey], repoRoot);
+    if (gitCfg.status === 0 && gitCfg.stdout.trim()) {
+      override = gitCfg.stdout.trim();
+    }
+  }
+
+  try {
+    const resolverPath = path.join(repoRoot, ".githooks", "resolve-org.js");
+    if (fs.existsSync(resolverPath)) {
+      const { resolveOrg } = require(resolverPath);
+      const resolved = resolveOrg({
+        env: configKey,
+        repo: repoRoot,
+        override
+      });
+      if (resolved && resolved.ok && resolved.target) {
+        return resolved.target;
+      }
+    }
+  } catch {
+    // Fall back to explicit override or config/orgs.json below.
+  }
+
+  if (override) {
+    return override;
   }
 
   const fromConfig = readOrgFromConfig(repoRoot, configKey);
@@ -440,7 +467,7 @@ function resolveOrgUsername(repoRoot, cfg) {
   }
 
   throw new Error(
-    `No ${label} org username configured. Set '${configKey}' in config/orgs.json, ` +
+    `No ${label} org username configured. Authenticate an org with 'sf org login web', ` +
       `run 'git config ${gitKey} <your-org-username>', or set ${envVar} in .env.`
   );
 }
