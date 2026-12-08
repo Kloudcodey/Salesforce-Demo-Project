@@ -16,15 +16,11 @@ case "$BRANCH" in
     ENV_NAME="production"
     ENV_VAR="SF_PROD_ORG"
     GIT_KEY="sf.prod-org"
-    # PRIMARY_ALIAS="DemoProduction"
-    FALLBACK_USER="tauheed.ansari_ctvxbo4s9upoqn@kloudcodey.com"
     ;;
   develop|develop/*|bugfix*|hotfix*|release*|feature*)
     ENV_NAME="sandbox"
     ENV_VAR="SF_SANDBOX_ORG"
     GIT_KEY="sf.sandbox-org"
-    # PRIMARY_ALIAS="DemoSandbox"
-    FALLBACK_USER="tauheed.ansari_ctvxbo4s9upoqn@kloudcodey.com.demobox"
     ;;
   *)
     echo "No org mapping for '$BRANCH'"
@@ -108,19 +104,33 @@ if [ -n "$OVERRIDE_ORG" ]; then
     exit 0
   fi
   echo "Git: Warning - configured $ENV_NAME org '$OVERRIDE_ORG' ($GIT_KEY / $ENV_VAR) is not authenticated." >&2
-  echo "Run: sf org login web --alias $OVERRIDE_ORG" >&2
+  echo "Run: sf org login web (and authenticate as '$OVERRIDE_ORG')" >&2
   exit 0
 fi
 
-# Auto-detect using shared project alias first, then default project username
-for candidate in  "$FALLBACK_USER"; do
-  if set_target_org "$candidate"; then
-    echo "Git: Branch '$BRANCH' -> default org set to '$candidate'"
-    exit 0
+# Fallback: read default username for this environment from config/orgs.json
+CONFIG_FILE="$REPO_ROOT/config/orgs.json"
+FALLBACK_USER=""
+if [ -f "$CONFIG_FILE" ]; then
+  if command -v node >/dev/null 2>&1; then
+    FALLBACK_USER=$(node -e '
+      try {
+        const cfg = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+        const v = cfg && cfg[process.argv[2]];
+        if (typeof v === "string" && v.trim()) process.stdout.write(v.trim());
+      } catch {}
+    ' "$CONFIG_FILE" "$ENV_NAME" 2>/dev/null) || true
   fi
-done
+  if [ -z "$FALLBACK_USER" ]; then
+    FALLBACK_USER=$(grep -E "\"${ENV_NAME}\"[[:space:]]*:" "$CONFIG_FILE" 2>/dev/null | head -n 1 | tr -d '\r' | sed -E "s/.*\"${ENV_NAME}\"[[:space:]]*:[[:space:]]*\"([^\"]+)\".*/\1/") || true
+  fi
+fi
+
+if [ -n "$FALLBACK_USER" ] && set_target_org "$FALLBACK_USER"; then
+  echo "Git: Branch '$BRANCH' -> default org set to '$FALLBACK_USER'"
+  exit 0
+fi
 
 echo "Git: Warning - no authenticated $ENV_NAME org found for branch '$BRANCH'." >&2
-# echo "Authenticate with alias '$PRIMARY_ALIAS' (sf org login web --alias $PRIMARY_ALIAS)" >&2
-echo "or set your laptop's org mapping: git config $GIT_KEY <your-org-alias-or-username>" >&2
+echo "Authenticate your org with 'sf org login web' (expected '${FALLBACK_USER:-<unset>}' from config/orgs.json) or set your laptop's org username: git config $GIT_KEY <your-org-username>" >&2
 exit 0

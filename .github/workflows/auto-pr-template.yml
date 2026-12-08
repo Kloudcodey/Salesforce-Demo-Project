@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Apply template based on source branch
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const branch = context.payload.pull_request.head.ref;
@@ -29,7 +29,15 @@ jobs:
             const templatePath = `.github/PULL_REQUEST_TEMPLATE/${templateName}`;
             const pullRequest = context.payload.pull_request;
 
-            if (pullRequest.body?.trim()) {
+            const { data: latestPr } = await github.rest.pulls.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: pullRequest.number,
+            });
+
+            const existingBody = (latestPr.body || '').trim();
+            const checklistMarker = '<!-- branch-checklist -->';
+            if (existingBody && !existingBody.startsWith(checklistMarker)) {
               core.info('PR description is already populated; leaving it unchanged.');
               return;
             }
@@ -45,7 +53,10 @@ jobs:
               throw new Error(`Template not found: ${templatePath}`);
             }
 
-            const body = Buffer.from(file.content, 'base64').toString('utf8');
+            const templateBody = Buffer.from(file.content, 'base64').toString('utf8').trimEnd();
+            const body = existingBody
+              ? `${templateBody}\n\n${existingBody}`
+              : templateBody;
             await github.rest.pulls.update({
               owner: context.repo.owner,
               repo: context.repo.repo,

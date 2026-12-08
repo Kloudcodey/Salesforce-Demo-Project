@@ -524,7 +524,7 @@ function computePipelineProgress(run, jobs) {
 }
 
 /**
- * Resolve the Production org USERNAME: SF_PROD_ORG env -> .env -> git config sf.prod-org.
+ * Resolve the Production org USERNAME: SF_PROD_ORG env -> .env -> git config sf.prod-org -> config/orgs.json.
  * Returns "" when not configured (sf then falls back to the default target-org).
  */
 function resolveProdOrgUsername(repoRoot) {
@@ -554,7 +554,21 @@ function resolveProdOrgUsername(repoRoot) {
     cwd: repoRoot,
     encoding: "utf8"
   });
-  return res.status === 0 ? String(res.stdout || "").trim() : "";
+  if (res.status === 0 && String(res.stdout || "").trim()) {
+    return String(res.stdout).trim();
+  }
+  try {
+    const cfgPath = path.join(repoRoot, "config", "orgs.json");
+    if (fs.existsSync(cfgPath)) {
+      const cfg = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
+      if (cfg && typeof cfg.production === "string" && cfg.production.trim()) {
+        return cfg.production.trim();
+      }
+    }
+  } catch {
+    // Ignore unreadable config/orgs.json.
+  }
+  return "";
 }
 
 /**
