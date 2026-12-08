@@ -52,7 +52,7 @@ class Deploy extends Command {
     "<%= config.bin %> deploy",
     "<%= config.bin %> deploy classes:ContactService",
     "<%= config.bin %> deploy lwc:equipmentBooking",
-    "<%= config.bin %> deploy objects:Booking__c -o DemoSandbox",
+    "<%= config.bin %> deploy objects:Booking__c -o <sandbox-org-username>",
     "<%= config.bin %> deploy -DryRun"
   ];
 

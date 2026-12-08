@@ -123,7 +123,7 @@ jobs:
           npm run lint
           npm run test:unit
 
-      - name: Authenticate to Salesforce Production (DemoProduction)
+      - name: Authenticate to Salesforce Production
         if: ${{ steps.delta.outputs.has_changes == 'true' }}
         shell: bash
         env:
@@ -131,14 +131,20 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "${SF_PROD_AUTH_URL:-}" ]]; then
-            echo "::error::Missing repository secret SF_PROD_AUTH_URL. Generate it locally with 'sf org auth show-sfdx-auth-url --target-org DemoProduction --json' and add it in GitHub Settings -> Secrets and variables -> Actions."
+            echo "::error::Missing repository secret SF_PROD_AUTH_URL. Generate it locally with 'sf org auth show-sfdx-auth-url --target-org <prod-username> --json' and add it in GitHub Settings -> Secrets and variables -> Actions."
             exit 1
           fi
           AUTH_FILE="${RUNNER_TEMP}/sf-prod-auth.url"
           trap 'rm -f "$AUTH_FILE"' EXIT
           umask 077
           printf '%s' "$SF_PROD_AUTH_URL" > "$AUTH_FILE"
-          sf org login sfdx-url --sfdx-url-file "$AUTH_FILE" --alias DemoProduction --set-default
+          LOGIN_JSON="$(sf org login sfdx-url --sfdx-url-file "$AUTH_FILE" --set-default --json)"
+          SF_PROD_USERNAME="$(printf '%s' "$LOGIN_JSON" | jq -r '.result.username // empty')"
+          if [[ -z "$SF_PROD_USERNAME" ]]; then
+            echo "::error::Could not read the Production org username from 'sf org login sfdx-url' output."
+            exit 1
+          fi
+          echo "SF_PROD_USERNAME=$SF_PROD_USERNAME" >> "$GITHUB_ENV"
 
       - name: Validate delta changes against Production
         id: sf_validate
@@ -150,7 +156,7 @@ jobs:
           node .github/scripts/sf-run-delta.js \
             --mode validate \
             --plan "${RUNNER_TEMP}/delta-plan.json" \
-            --org DemoProduction \
+            --org "$SF_PROD_USERNAME" \
             --wait 30 \
             --report-out "$REPORT_FILE"
           SF_EXIT=$?
@@ -185,7 +191,7 @@ jobs:
           npm install --global @salesforce/cli
           node scripts/setup-sf-plugin.js
 
-      - name: Authenticate to Salesforce Production (DemoProduction)
+      - name: Authenticate to Salesforce Production
         shell: bash
         env:
           SF_PROD_AUTH_URL: ${{ secrets.SF_PROD_AUTH_URL }}
@@ -199,7 +205,13 @@ jobs:
           trap 'rm -f "$AUTH_FILE"' EXIT
           umask 077
           printf '%s' "$SF_PROD_AUTH_URL" > "$AUTH_FILE"
-          sf org login sfdx-url --sfdx-url-file "$AUTH_FILE" --alias DemoProduction --set-default
+          LOGIN_JSON="$(sf org login sfdx-url --sfdx-url-file "$AUTH_FILE" --set-default --json)"
+          SF_PROD_USERNAME="$(printf '%s' "$LOGIN_JSON" | jq -r '.result.username // empty')"
+          if [[ -z "$SF_PROD_USERNAME" ]]; then
+            echo "::error::Could not read the Production org username from 'sf org login sfdx-url' output."
+            exit 1
+          fi
+          echo "SF_PROD_USERNAME=$SF_PROD_USERNAME" >> "$GITHUB_ENV"
 
       - name: Deploy delta changes to Production
         shell: bash
@@ -216,7 +228,7 @@ jobs:
           node .github/scripts/sf-run-delta.js \
             --mode deploy \
             --plan "$PLAN_FILE" \
-            --org DemoProduction \
+            --org "$SF_PROD_USERNAME" \
             --wait 30 \
             --report-out "$REPORT_FILE"
           DEPLOY_EXIT=$?

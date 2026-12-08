@@ -1,4 +1,4 @@
-'use strict';
+"use strict";
 
 const {
   Command,
@@ -11,30 +11,39 @@ const {
   resolveFolderTarget,
   runSfSubcommand,
   splitTargetsAndFlags
-} = require('../utils.js');
+} = require("../utils.js");
 
-const SCOPE_FLAGS = ['-d', '--source-dir', '-m', '--metadata', '-x', '--manifest', '--metadata-dir'];
-const TEST_FLAGS = ['-l', '--test-level', '-t', '--tests'];
+const SCOPE_FLAGS = [
+  "-d",
+  "--source-dir",
+  "-m",
+  "--metadata",
+  "-x",
+  "--manifest",
+  "--metadata-dir"
+];
+const TEST_FLAGS = ["-l", "--test-level", "-t", "--tests"];
 
 class Validate extends Command {
-  static id = 'validate';
-  static summary = 'Validate force-app/main/default or specific <folder>:<file> targets against the target org.';
+  static id = "validate";
+  static summary =
+    "Validate force-app/main/default or specific <folder>:<file> targets against the target org.";
   static description =
     'Runs "sf project deploy validate" scoped to force-app/main/default (or specific <folder>:<name> targets such as classes:ContactService or lwc:equipmentBooking) and only repo @isTest classes.';
   static strict = false;
   static examples = [
-    '<%= config.bin %> validate',
-    '<%= config.bin %> validate classes:ContactService',
-    '<%= config.bin %> validate lwc:equipmentBooking',
-    '<%= config.bin %> validate objects:Booking__c -o DemoProduction',
-    '<%= config.bin %> validate -l RunSpecifiedTests -t ContactServiceTest'
+    "<%= config.bin %> validate",
+    "<%= config.bin %> validate classes:ContactService",
+    "<%= config.bin %> validate lwc:equipmentBooking",
+    "<%= config.bin %> validate objects:Booking__c -o <prod-org-username>",
+    "<%= config.bin %> validate -l RunSpecifiedTests -t ContactServiceTest"
   ];
 
   async run() {
-    const projectFile = findUpFile(process.cwd(), 'sfdx-project.json');
+    const projectFile = findUpFile(process.cwd(), "sfdx-project.json");
     if (!projectFile) {
       this.error(
-        'No sfdx-project.json found in the current directory or parent directories. Run from inside a Salesforce DX project.',
+        "No sfdx-project.json found in the current directory or parent directories. Run from inside a Salesforce DX project.",
         { exit: 1 }
       );
     }
@@ -43,12 +52,14 @@ class Validate extends Command {
     const mappedFlags = mapOrgFlags(flagArgs);
 
     const sourceRoot = getDefaultSourceRoot(projectFile);
-    const sfArgs = ['project', 'deploy', 'validate'];
+    const sfArgs = ["project", "deploy", "validate"];
 
     if (targetSpecs.length > 0) {
       let resolved;
       try {
-        resolved = targetSpecs.map((spec) => resolveFolderTarget(sourceRoot, spec));
+        resolved = targetSpecs.map((spec) =>
+          resolveFolderTarget(sourceRoot, spec)
+        );
       } catch (err) {
         this.error(err.message, { exit: 1 });
       }
@@ -60,15 +71,15 @@ class Validate extends Command {
       sfArgs.push(...targetArgs, ...mappedFlags);
     } else {
       if (!hasAnyFlag(mappedFlags, SCOPE_FLAGS)) {
-        sfArgs.push('--source-dir', sourceRoot);
+        sfArgs.push("--source-dir", sourceRoot);
       }
 
       if (!hasAnyFlag(mappedFlags, TEST_FLAGS)) {
         const testClasses = findRepoTestClasses(sourceRoot);
         if (testClasses.length > 0) {
-          sfArgs.push('--test-level', 'RunSpecifiedTests');
+          sfArgs.push("--test-level", "RunSpecifiedTests");
           for (const testName of testClasses) {
-            sfArgs.push('--tests', testName);
+            sfArgs.push("--tests", testName);
           }
         }
       }

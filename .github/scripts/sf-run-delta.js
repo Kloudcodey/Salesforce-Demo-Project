@@ -16,7 +16,7 @@ const STAGE_NAMES = {
 };
 
 /**
- * Parse CLI arguments: --mode <validate|deploy> --plan <path> [--report-out <path>] [--org <alias>] [--wait <min>] [--dry-run]
+ * Parse CLI arguments: --mode <validate|deploy> --plan <path> [--report-out <path>] [--org <username>] [--wait <min>] [--dry-run]
  * @param {string[]} argv
  */
 function parseArgs(argv) {
@@ -24,7 +24,7 @@ function parseArgs(argv) {
     mode: "validate",
     plan: "",
     reportOut: "",
-    org: "DemoProduction",
+    org: process.env.SF_PROD_USERNAME || "",
     wait: "30",
     dryRun: false
   };
@@ -274,6 +274,12 @@ function normalizeStages(plan) {
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
+  if (!opts.org) {
+    console.error(
+      "Missing org username: pass --org <username> or set SF_PROD_USERNAME."
+    );
+    process.exit(1);
+  }
   if (!opts.plan || !fs.existsSync(opts.plan)) {
     console.error(`Delta plan file not found: ${opts.plan}`);
     process.exit(1);

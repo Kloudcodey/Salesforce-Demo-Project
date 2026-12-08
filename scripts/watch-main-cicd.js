@@ -524,6 +524,40 @@ function computePipelineProgress(run, jobs) {
 }
 
 /**
+ * Resolve the Production org USERNAME: SF_PROD_ORG env -> .env -> git config sf.prod-org.
+ * Returns "" when not configured (sf then falls back to the default target-org).
+ */
+function resolveProdOrgUsername(repoRoot) {
+  if (process.env.SF_PROD_ORG && process.env.SF_PROD_ORG.trim()) {
+    return process.env.SF_PROD_ORG.trim();
+  }
+  try {
+    const envPath = path.join(repoRoot, ".env");
+    if (fs.existsSync(envPath)) {
+      const lines = fs.readFileSync(envPath, "utf8").split(/\r?\n/);
+      for (let i = lines.length - 1; i >= 0; i--) {
+        const m = lines[i].match(
+          /^\s*(?:export\s+)?SF_PROD_ORG\s*=\s*(.+?)\s*$/
+        );
+        if (m) {
+          const val = m[1].replace(/^["']|["']$/g, "").trim();
+          if (val) {
+            return val;
+          }
+        }
+      }
+    }
+  } catch {
+    // Ignore unreadable .env.
+  }
+  const res = spawnSync("git", ["config", "--get", "sf.prod-org"], {
+    cwd: repoRoot,
+    encoding: "utf8"
+  });
+  return res.status === 0 ? String(res.stdout || "").trim() : "";
+}
+
+/**
  * Fallback: query local `sf project deploy report` for class coverage if job log didn't include it.
  */
 function fetchLocalCoverageFallback(repoRoot, deployId) {
@@ -532,6 +566,7 @@ function fetchLocalCoverageFallback(repoRoot, deployId) {
   }
   const os = require("node:os");
   const covDir = fs.mkdtempSync(path.join(os.tmpdir(), "sf-cov-watch-"));
+  const prodOrg = resolveProdOrgUsername(repoRoot);
   try {
     const sfArgs = [
       "project",
@@ -539,8 +574,7 @@ function fetchLocalCoverageFallback(repoRoot, deployId) {
       "report",
       "--job-id",
       deployId,
-      "--target-org",
-      "DemoProduction",
+      ...(prodOrg ? ["--target-org", prodOrg] : []),
       "--coverage-formatters",
       "json-summary",
       "--results-dir",

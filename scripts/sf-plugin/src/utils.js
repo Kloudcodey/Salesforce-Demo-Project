@@ -382,23 +382,25 @@ function mapOrgFlags(args) {
 }
 
 /**
- * Resolve the Sandbox org using the same precedence as .githooks/post-checkout:
- * SF_SANDBOX_ORG env -> .env -> git config sf.sandbox-org -> DemoSandbox alias -> fallback user.
+ * Resolve an org USERNAME for the current contributor, using the same precedence
+ * as .githooks/post-checkout: env var -> .env -> git config. No alias lookup and
+ * no hardcoded user: usernames are unique per person.
  * @param {string} repoRoot
+ * @param {{envVar: string, gitKey: string, label: string}} cfg
  * @returns {string}
  */
-function resolveSandboxOrg(repoRoot) {
-  if (process.env.SF_SANDBOX_ORG && process.env.SF_SANDBOX_ORG.trim()) {
-    return process.env.SF_SANDBOX_ORG.trim();
+function resolveOrgUsername(repoRoot, cfg) {
+  const { envVar, gitKey, label } = cfg;
+  if (process.env[envVar] && process.env[envVar].trim()) {
+    return process.env[envVar].trim();
   }
 
   const envPath = path.join(repoRoot, ".env");
   if (fs.existsSync(envPath)) {
     const lines = fs.readFileSync(envPath, "utf8").split(/\r?\n/);
+    const re = new RegExp(`^\\s*(?:export\\s+)?${envVar}\\s*=\\s*(.+?)\\s*$`);
     for (let i = lines.length - 1; i >= 0; i--) {
-      const m = lines[i].match(
-        /^\s*(?:export\s+)?SF_SANDBOX_ORG\s*=\s*(.+?)\s*$/
-      );
+      const m = lines[i].match(re);
       if (m) {
         const val = m[1].replace(/^["']|["']$/g, "").trim();
         if (val) {
@@ -408,29 +410,41 @@ function resolveSandboxOrg(repoRoot) {
     }
   }
 
-  const gitCfg = runGit(["config", "--get", "sf.sandbox-org"], repoRoot);
+  const gitCfg = runGit(["config", "--get", gitKey], repoRoot);
   if (gitCfg.status === 0 && gitCfg.stdout.trim()) {
     return gitCfg.stdout.trim();
   }
 
-  for (const aliasFile of [
-    path.join(os.homedir(), ".sfdx", "alias.json"),
-    path.join(os.homedir(), ".sf", "alias.json")
-  ]) {
-    if (!fs.existsSync(aliasFile)) {
-      continue;
-    }
-    try {
-      const data = JSON.parse(fs.readFileSync(aliasFile, "utf8"));
-      if (data && data.orgs && data.orgs.DemoSandbox) {
-        return "DemoSandbox";
-      }
-    } catch {
-      // Ignore malformed alias files.
-    }
-  }
+  throw new Error(
+    `No ${label} org username configured. Run: git config ${gitKey} <your-org-username> ` +
+      `(or set ${envVar} in .env).`
+  );
+}
 
-  return "tauheed.ansari_ctvxbo4s9upoqn@kloudcodey.com.demobox";
+/**
+ * Resolve the Sandbox org username (SF_SANDBOX_ORG env -> .env -> git config sf.sandbox-org).
+ * @param {string} repoRoot
+ * @returns {string}
+ */
+function resolveSandboxOrg(repoRoot) {
+  return resolveOrgUsername(repoRoot, {
+    envVar: "SF_SANDBOX_ORG",
+    gitKey: "sf.sandbox-org",
+    label: "Sandbox"
+  });
+}
+
+/**
+ * Resolve the Production org username (SF_PROD_ORG env -> .env -> git config sf.prod-org).
+ * @param {string} repoRoot
+ * @returns {string}
+ */
+function resolveProdOrg(repoRoot) {
+  return resolveOrgUsername(repoRoot, {
+    envVar: "SF_PROD_ORG",
+    gitKey: "sf.prod-org",
+    label: "Production"
+  });
 }
 
 /**
@@ -649,6 +663,7 @@ module.exports = {
   hasAnyFlag,
   mapOrgFlags,
   resolveFolderTarget,
+  resolveProdOrg,
   resolveSandboxOrg,
   runSfSubcommand,
   splitTargetsAndFlags
