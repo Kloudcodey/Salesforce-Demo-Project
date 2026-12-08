@@ -1,10 +1,10 @@
-'use strict';
+"use strict";
 
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
-const { createRequire } = require('node:module');
-const { spawnSync } = require('node:child_process');
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { createRequire } = require("node:module");
+const { spawnSync } = require("node:child_process");
 
 /**
  * Resolve the actual file path of the running Salesforce CLI entrypoint (handling
@@ -14,7 +14,12 @@ const { spawnSync } = require('node:child_process');
 function resolveCliEntry() {
   const arg1 = process.argv[1];
   if (arg1) {
-    for (const candidate of [arg1, `${arg1}.js`, `${arg1}.mjs`, `${arg1}.cjs`]) {
+    for (const candidate of [
+      arg1,
+      `${arg1}.js`,
+      `${arg1}.mjs`,
+      `${arg1}.cjs`
+    ]) {
       if (fs.existsSync(candidate)) {
         return fs.realpathSync(candidate);
       }
@@ -29,7 +34,7 @@ function resolveCliEntry() {
  */
 function loadOclifCore() {
   const req = createRequire(resolveCliEntry());
-  return req('@oclif/core');
+  return req("@oclif/core");
 }
 
 const { Command } = loadOclifCore();
@@ -57,25 +62,27 @@ function findUpFile(startDir, fileName) {
 
 /**
  * Read the default package source folder (`<pkg>/main/default` when present,
- * matching deploy-all.ps1, otherwise `<pkg>`) from sfdx-project.json.
+ * otherwise `<pkg>`) from sfdx-project.json.
  * @param {string} projectFile
  * @returns {string}
  */
 function getDefaultSourceRoot(projectFile) {
   const projectRoot = path.dirname(projectFile);
-  let relPath = 'force-app';
+  let relPath = "force-app";
   try {
-    const proj = JSON.parse(fs.readFileSync(projectFile, 'utf8'));
-    const dirs = Array.isArray(proj.packageDirectories) ? proj.packageDirectories : [];
+    const proj = JSON.parse(fs.readFileSync(projectFile, "utf8"));
+    const dirs = Array.isArray(proj.packageDirectories)
+      ? proj.packageDirectories
+      : [];
     const pkg = dirs.find((d) => d && d.default) || dirs[0];
-    if (pkg && typeof pkg.path === 'string' && pkg.path.trim()) {
+    if (pkg && typeof pkg.path === "string" && pkg.path.trim()) {
       relPath = pkg.path.trim();
     }
   } catch {
     // Fall back to default 'force-app' if sfdx-project.json cannot be parsed.
   }
   const pkgDir = path.resolve(projectRoot, relPath);
-  const mainDefault = path.join(pkgDir, 'main', 'default');
+  const mainDefault = path.join(pkgDir, "main", "default");
   return fs.existsSync(mainDefault) ? mainDefault : pkgDir;
 }
 
@@ -85,16 +92,16 @@ function getDefaultSourceRoot(projectFile) {
  * @returns {string[]}
  */
 function findRepoTestClasses(sourceRoot) {
-  const classesDir = path.join(sourceRoot, 'classes');
+  const classesDir = path.join(sourceRoot, "classes");
   if (!fs.existsSync(classesDir)) {
     return [];
   }
   const testClasses = [];
   for (const entry of fs.readdirSync(classesDir, { withFileTypes: true })) {
-    if (!entry.isFile() || !entry.name.endsWith('.cls')) {
+    if (!entry.isFile() || !entry.name.endsWith(".cls")) {
       continue;
     }
-    const content = fs.readFileSync(path.join(classesDir, entry.name), 'utf8');
+    const content = fs.readFileSync(path.join(classesDir, entry.name), "utf8");
     if (/@isTest\b/i.test(content)) {
       testClasses.push(entry.name.slice(0, -4));
     }
@@ -103,16 +110,23 @@ function findRepoTestClasses(sourceRoot) {
 }
 
 /**
- * Find the matching test class for an Apex class/trigger using deploy-all.ps1 conventions.
+ * Find the matching test class for an Apex class or trigger by common naming conventions.
  * @param {string} name
  * @param {string[]} testNames
  * @returns {string|null}
  */
 function findMatchingTestClass(name, testNames) {
-  const withoutTrigger = name.replace(/Trigger$/i, '');
+  const withoutTrigger = name.replace(/Trigger$/i, "");
   const bases = withoutTrigger !== name ? [name, withoutTrigger] : [name];
   for (const b of bases) {
-    const candidates = [`${b}Test`, `${b}_Test`, `${b}Tests`, `${b}_Tests`, `Test${b}`, `Test_${b}`];
+    const candidates = [
+      `${b}Test`,
+      `${b}_Test`,
+      `${b}Tests`,
+      `${b}_Tests`,
+      `Test${b}`,
+      `Test_${b}`
+    ];
     for (const c of candidates) {
       const hit = testNames.find((t) => t.toLowerCase() === c.toLowerCase());
       if (hit) {
@@ -124,40 +138,40 @@ function findMatchingTestClass(name, testNames) {
 }
 
 const FLAGS_WITH_VALUE = new Set([
-  '-o',
-  '--target-org',
-  '-u',
-  '--username',
-  '-Username',
-  '-l',
-  '--test-level',
-  '-t',
-  '--tests',
-  '-n',
-  '--class-names',
-  '-s',
-  '--suite-names',
-  '-r',
-  '--result-format',
-  '-i',
-  '--poll-interval',
-  '-d',
-  '--source-dir',
-  '--output-dir',
-  '-m',
-  '--metadata',
-  '-x',
-  '--manifest',
-  '--metadata-dir',
-  '-w',
-  '--wait',
-  '-a',
-  '--api-version',
-  '--flags-dir',
-  '--results-dir',
-  '--coverage-formatters',
-  '--pre-destructive-changes',
-  '--post-destructive-changes'
+  "-o",
+  "--target-org",
+  "-u",
+  "--username",
+  "-Username",
+  "-l",
+  "--test-level",
+  "-t",
+  "--tests",
+  "-n",
+  "--class-names",
+  "-s",
+  "--suite-names",
+  "-r",
+  "--result-format",
+  "-i",
+  "--poll-interval",
+  "-d",
+  "--source-dir",
+  "--output-dir",
+  "-m",
+  "--metadata",
+  "-x",
+  "--manifest",
+  "--metadata-dir",
+  "-w",
+  "--wait",
+  "-a",
+  "--api-version",
+  "--flags-dir",
+  "--results-dir",
+  "--coverage-formatters",
+  "--pre-destructive-changes",
+  "--post-destructive-changes"
 ]);
 
 /**
@@ -166,8 +180,8 @@ const FLAGS_WITH_VALUE = new Set([
  * @returns {string}
  */
 function getMetadataBaseName(fileName) {
-  const withoutMeta = fileName.replace(/-meta\.xml$/i, '');
-  const dotIdx = withoutMeta.indexOf('.');
+  const withoutMeta = fileName.replace(/-meta\.xml$/i, "");
+  const dotIdx = withoutMeta.indexOf(".");
   return dotIdx > 0 ? withoutMeta.slice(0, dotIdx) : withoutMeta;
 }
 
@@ -181,13 +195,16 @@ function getMetadataBaseName(fileName) {
 function findDirEntry(dirPath, targetName, kind) {
   const entries = fs.readdirSync(dirPath, { withFileTypes: true });
   const matchesKind = (e) =>
-    kind === 'any' || (kind === 'dir' ? e.isDirectory() : e.isFile());
+    kind === "any" || (kind === "dir" ? e.isDirectory() : e.isFile());
   const exact = entries.find((e) => matchesKind(e) && e.name === targetName);
   if (exact) {
     return exact;
   }
   const lower = targetName.toLowerCase();
-  return entries.find((e) => matchesKind(e) && e.name.toLowerCase() === lower) || null;
+  return (
+    entries.find((e) => matchesKind(e) && e.name.toLowerCase() === lower) ||
+    null
+  );
 }
 
 /**
@@ -197,28 +214,30 @@ function findDirEntry(dirPath, targetName, kind) {
  * @returns {{ sourcePath: string, folderName: string, componentName: string, isApex: boolean, isTestClass: boolean }}
  */
 function resolveFolderTarget(sourceRoot, spec) {
-  const colonIdx = spec.indexOf(':');
+  const colonIdx = spec.indexOf(":");
   const folderInput = spec.slice(0, colonIdx).trim();
   const nameInput = spec.slice(colonIdx + 1).trim();
 
   if (!folderInput || !nameInput) {
-    throw new Error(`Invalid target '${spec}'. Expected format: <folder>:<fileOrComponentName>.`);
+    throw new Error(
+      `Invalid target '${spec}'. Expected format: <folder>:<fileOrComponentName>.`
+    );
   }
 
-  const folderEntry = findDirEntry(sourceRoot, folderInput, 'dir');
+  const folderEntry = findDirEntry(sourceRoot, folderInput, "dir");
   if (!folderEntry) {
     throw new Error(`Folder '${folderInput}' not found under '${sourceRoot}'.`);
   }
   const folderPath = path.join(sourceRoot, folderEntry.name);
   const folderLower = folderEntry.name.toLowerCase();
-  const isApex = folderLower === 'classes' || folderLower === 'triggers';
+  const isApex = folderLower === "classes" || folderLower === "triggers";
 
   // Support nested sub-paths such as objects:Booking__c/fields/Status__c
-  if (nameInput.includes('/') || nameInput.includes('\\')) {
+  if (nameInput.includes("/") || nameInput.includes("\\")) {
     const parts = nameInput.split(/[\\/]+/).filter(Boolean);
     let current = folderPath;
     for (let i = 0; i < parts.length - 1; i++) {
-      const subDir = findDirEntry(current, parts[i], 'dir');
+      const subDir = findDirEntry(current, parts[i], "dir");
       if (!subDir) {
         throw new Error(`Subfolder '${parts[i]}' not found in '${current}'.`);
       }
@@ -239,7 +258,7 @@ function resolveFolderTarget(sourceRoot, spec) {
  * @param {boolean} isApex
  */
 function resolveLeafInDir(dirPath, folderName, nameInput, isApex) {
-  const dirEntry = findDirEntry(dirPath, nameInput, 'dir');
+  const dirEntry = findDirEntry(dirPath, nameInput, "dir");
   if (dirEntry) {
     return {
       sourcePath: path.join(dirPath, dirEntry.name),
@@ -250,29 +269,39 @@ function resolveLeafInDir(dirPath, folderName, nameInput, isApex) {
     };
   }
 
-  const exactFile = findDirEntry(dirPath, nameInput, 'file');
+  const exactFile = findDirEntry(dirPath, nameInput, "file");
   let chosenFile = exactFile ? exactFile.name : null;
 
   if (!chosenFile) {
-    const entries = fs.readdirSync(dirPath, { withFileTypes: true }).filter((e) => e.isFile());
+    const entries = fs
+      .readdirSync(dirPath, { withFileTypes: true })
+      .filter((e) => e.isFile());
     const targetLower = nameInput.toLowerCase();
-    const matching = entries.filter((e) => getMetadataBaseName(e.name).toLowerCase() === targetLower);
+    const matching = entries.filter(
+      (e) => getMetadataBaseName(e.name).toLowerCase() === targetLower
+    );
     if (matching.length > 0) {
       // Prefer the primary source file (.cls, .trigger, .page, etc.) over -meta.xml when both exist.
-      const primary = matching.find((e) => !/-meta\.xml$/i.test(e.name)) || matching[0];
+      const primary =
+        matching.find((e) => !/-meta\.xml$/i.test(e.name)) || matching[0];
       chosenFile = primary.name;
     }
   }
 
   if (!chosenFile) {
-    throw new Error(`No file or folder matching '${nameInput}' found in '${dirPath}'.`);
+    throw new Error(
+      `No file or folder matching '${nameInput}' found in '${dirPath}'.`
+    );
   }
 
   const fullPath = path.join(dirPath, chosenFile);
   const componentName = getMetadataBaseName(chosenFile);
   let isTestClass = false;
-  if (folderName.toLowerCase() === 'classes' && chosenFile.toLowerCase().endsWith('.cls')) {
-    const content = fs.readFileSync(fullPath, 'utf8');
+  if (
+    folderName.toLowerCase() === "classes" &&
+    chosenFile.toLowerCase().endsWith(".cls")
+  ) {
+    const content = fs.readFileSync(fullPath, "utf8");
     isTestClass = /@isTest\b/i.test(content);
   }
 
@@ -302,9 +331,9 @@ function splitTargetsAndFlags(argv) {
       continue;
     }
 
-    if (arg.startsWith('-')) {
+    if (arg.startsWith("-")) {
       flagArgs.push(arg);
-      if (!arg.includes('=') && FLAGS_WITH_VALUE.has(arg)) {
+      if (!arg.includes("=") && FLAGS_WITH_VALUE.has(arg)) {
         expectValue = true;
       }
       continue;
@@ -322,7 +351,9 @@ function splitTargetsAndFlags(argv) {
 }
 
 function hasAnyFlag(args, flags) {
-  return args.some((arg) => flags.some((flag) => arg === flag || arg.startsWith(`${flag}=`)));
+  return args.some((arg) =>
+    flags.some((flag) => arg === flag || arg.startsWith(`${flag}=`))
+  );
 }
 
 /**
@@ -334,15 +365,15 @@ function mapOrgFlags(args) {
   const mapped = [];
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === '-Username' || arg === '-u' || arg === '--username') {
-      mapped.push('--target-org');
+    if (arg === "-Username" || arg === "-u" || arg === "--username") {
+      mapped.push("--target-org");
       if (i + 1 < args.length) {
         mapped.push(args[++i]);
       }
-    } else if (arg.startsWith('-Username:')) {
-      mapped.push('--target-org', arg.slice('-Username:'.length));
-    } else if (arg.startsWith('--username=')) {
-      mapped.push('--target-org', arg.slice('--username='.length));
+    } else if (arg.startsWith("-Username:")) {
+      mapped.push("--target-org", arg.slice("-Username:".length));
+    } else if (arg.startsWith("--username=")) {
+      mapped.push("--target-org", arg.slice("--username=".length));
     } else {
       mapped.push(arg);
     }
@@ -361,13 +392,15 @@ function resolveSandboxOrg(repoRoot) {
     return process.env.SF_SANDBOX_ORG.trim();
   }
 
-  const envPath = path.join(repoRoot, '.env');
+  const envPath = path.join(repoRoot, ".env");
   if (fs.existsSync(envPath)) {
-    const lines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/);
+    const lines = fs.readFileSync(envPath, "utf8").split(/\r?\n/);
     for (let i = lines.length - 1; i >= 0; i--) {
-      const m = lines[i].match(/^\s*(?:export\s+)?SF_SANDBOX_ORG\s*=\s*(.+?)\s*$/);
+      const m = lines[i].match(
+        /^\s*(?:export\s+)?SF_SANDBOX_ORG\s*=\s*(.+?)\s*$/
+      );
       if (m) {
-        const val = m[1].replace(/^["']|["']$/g, '').trim();
+        const val = m[1].replace(/^["']|["']$/g, "").trim();
         if (val) {
           return val;
         }
@@ -375,29 +408,29 @@ function resolveSandboxOrg(repoRoot) {
     }
   }
 
-  const gitCfg = runGit(['config', '--get', 'sf.sandbox-org'], repoRoot);
+  const gitCfg = runGit(["config", "--get", "sf.sandbox-org"], repoRoot);
   if (gitCfg.status === 0 && gitCfg.stdout.trim()) {
     return gitCfg.stdout.trim();
   }
 
   for (const aliasFile of [
-    path.join(os.homedir(), '.sfdx', 'alias.json'),
-    path.join(os.homedir(), '.sf', 'alias.json')
+    path.join(os.homedir(), ".sfdx", "alias.json"),
+    path.join(os.homedir(), ".sf", "alias.json")
   ]) {
     if (!fs.existsSync(aliasFile)) {
       continue;
     }
     try {
-      const data = JSON.parse(fs.readFileSync(aliasFile, 'utf8'));
+      const data = JSON.parse(fs.readFileSync(aliasFile, "utf8"));
       if (data && data.orgs && data.orgs.DemoSandbox) {
-        return 'DemoSandbox';
+        return "DemoSandbox";
       }
     } catch {
       // Ignore malformed alias files.
     }
   }
 
-  return 'tauheed.ansari_ctvxbo4s9upoqn@kloudcodey.com.demobox';
+  return "tauheed.ansari_ctvxbo4s9upoqn@kloudcodey.com.demobox";
 }
 
 /**
@@ -412,7 +445,12 @@ function buildTargetArgs(sourceRoot, resolvedTargets, flagArgs, options) {
   const args = [];
   const sourceDirs = new Set();
   const testsToRun = new Set();
-  const hasTestFlags = hasAnyFlag(flagArgs, ['-l', '--test-level', '-t', '--tests']);
+  const hasTestFlags = hasAnyFlag(flagArgs, [
+    "-l",
+    "--test-level",
+    "-t",
+    "--tests"
+  ]);
 
   const repoTestClasses = findRepoTestClasses(sourceRoot);
   const apexTargets = resolvedTargets.filter((t) => t.isApex);
@@ -423,57 +461,51 @@ function buildTargetArgs(sourceRoot, resolvedTargets, flagArgs, options) {
       if (target.isTestClass) {
         testsToRun.add(target.componentName);
       } else {
-        const matched = findMatchingTestClass(target.componentName, repoTestClasses);
+        const matched = findMatchingTestClass(
+          target.componentName,
+          repoTestClasses
+        );
         if (matched) {
           testsToRun.add(matched);
-          const matchedPath = path.join(sourceRoot, 'classes', `${matched}.cls`);
+          const matchedPath = path.join(
+            sourceRoot,
+            "classes",
+            `${matched}.cls`
+          );
           if (fs.existsSync(matchedPath)) {
             sourceDirs.add(matchedPath);
           }
         } else if (options.warnMissingTest) {
-          console.warn(`WARNING: no test class found for ${target.componentName}`);
+          console.warn(
+            `WARNING: no test class found for ${target.componentName}`
+          );
         }
       }
     }
   }
 
   for (const dir of sourceDirs) {
-    args.push('--source-dir', dir);
+    args.push("--source-dir", dir);
   }
 
   if (!hasTestFlags) {
     if (testsToRun.size > 0) {
-      args.push('--test-level', 'RunSpecifiedTests');
+      args.push("--test-level", "RunSpecifiedTests");
       for (const t of testsToRun) {
-        args.push('--tests', t);
+        args.push("--tests", t);
       }
-    } else if ((apexTargets.length > 0 || options.requireTestsForNonApex) && repoTestClasses.length > 0) {
-      args.push('--test-level', 'RunSpecifiedTests');
+    } else if (
+      (apexTargets.length > 0 || options.requireTestsForNonApex) &&
+      repoTestClasses.length > 0
+    ) {
+      args.push("--test-level", "RunSpecifiedTests");
       for (const t of repoTestClasses) {
-        args.push('--tests', t);
+        args.push("--tests", t);
       }
     }
   }
 
   return args;
-}
-
-/**
- * Resolve PowerShell executable across Windows, macOS, and Linux.
- * @returns {string|null}
- */
-function getPowerShellExe() {
-  const probe = spawnSync('pwsh', ['-NoProfile', '-Command', '$PSVersionTable.PSVersion.Major'], {
-    stdio: 'ignore',
-    windowsHide: true
-  });
-  if (probe.status === 0) {
-    return 'pwsh';
-  }
-  if (process.platform === 'win32') {
-    return 'powershell';
-  }
-  return null;
 }
 
 /**
@@ -484,7 +516,7 @@ function getPowerShellExe() {
 function runSfSubcommand(args) {
   const cliEntry = resolveCliEntry();
   const res = spawnSync(process.execPath, [cliEntry, ...args], {
-    stdio: 'inherit'
+    stdio: "inherit"
   });
   return res.status ?? 1;
 }
@@ -498,14 +530,14 @@ const SANDBOX_BRANCH_RE = /^(develop|hotfix|bugfix|feature|release)(\/.*)?$/i;
  * @returns {{ status: number, stdout: string }}
  */
 function runGit(args, cwd) {
-  const res = spawnSync('git', args, {
+  const res = spawnSync("git", args, {
     cwd,
-    encoding: 'utf8',
+    encoding: "utf8",
     windowsHide: true
   });
   return {
     status: res.status ?? 1,
-    stdout: (res.stdout || '').trimEnd()
+    stdout: (res.stdout || "").trimEnd()
   };
 }
 
@@ -517,73 +549,90 @@ function runGit(args, cwd) {
  * @returns {string|null}
  */
 function checkSandboxBranchCommitAndPush(cwd) {
-  const top = runGit(['rev-parse', '--show-toplevel'], cwd);
+  const top = runGit(["rev-parse", "--show-toplevel"], cwd);
   if (top.status !== 0 || !top.stdout) {
     return null;
   }
   const repoRoot = top.stdout.trim();
 
-  if (!fs.existsSync(path.join(repoRoot, 'scripts', 'sf-plugin'))) {
+  if (!fs.existsSync(path.join(repoRoot, "scripts", "sf-plugin"))) {
     return null;
   }
 
-  const branchRes = runGit(['rev-parse', '--abbrev-ref', 'HEAD'], repoRoot);
+  const branchRes = runGit(["rev-parse", "--abbrev-ref", "HEAD"], repoRoot);
   if (branchRes.status !== 0 || !branchRes.stdout) {
     return null;
   }
   const branch = branchRes.stdout.trim();
-  if (branch === 'HEAD' || !SANDBOX_BRANCH_RE.test(branch)) {
+  if (branch === "HEAD" || !SANDBOX_BRANCH_RE.test(branch)) {
     return null;
   }
 
-  const statusRes = runGit(['status', '--porcelain'], repoRoot);
+  const statusRes = runGit(["status", "--porcelain"], repoRoot);
   if (statusRes.status === 0 && statusRes.stdout.trim().length > 0) {
     const lines = statusRes.stdout.split(/\r?\n/).filter(Boolean);
-    const preview = lines.slice(0, 10).map((l) => `  ${l}`).join('\n');
-    const more = lines.length > 10 ? `\n  ... and ${lines.length - 10} more` : '';
+    const preview = lines
+      .slice(0, 10)
+      .map((l) => `  ${l}`)
+      .join("\n");
+    const more =
+      lines.length > 10 ? `\n  ... and ${lines.length - 10} more` : "";
     return [
       `Validation Error: Uncommitted or untracked changes detected on Sandbox branch '${branch}'.`,
       `All created or modified files on Sandbox branches (develop, feature, bugfix, hotfix, release) must be committed and pushed before deploying to Sandbox.`,
-      '',
-      'Changed files:',
+      "",
+      "Changed files:",
       `${preview}${more}`,
-      '',
-      'Commit and push your changes first:',
-      '  git add .',
+      "",
+      "Commit and push your changes first:",
+      "  git add .",
       '  git commit -m "<message>"',
       `  git push origin ${branch}`
-    ].join('\n');
+    ].join("\n");
   }
 
-  const upstreamRes = runGit(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}'], repoRoot);
-  let compareRef = upstreamRes.status === 0 && upstreamRes.stdout.trim() ? upstreamRes.stdout.trim() : null;
+  const upstreamRes = runGit(
+    ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
+    repoRoot
+  );
+  let compareRef =
+    upstreamRes.status === 0 && upstreamRes.stdout.trim()
+      ? upstreamRes.stdout.trim()
+      : null;
 
   if (!compareRef) {
     const originRef = `refs/remotes/origin/${branch}`;
-    const hasOriginBranch = runGit(['rev-parse', '--verify', '--quiet', originRef], repoRoot);
+    const hasOriginBranch = runGit(
+      ["rev-parse", "--verify", "--quiet", originRef],
+      repoRoot
+    );
     if (hasOriginBranch.status === 0) {
       compareRef = originRef;
     } else {
       return [
         `Validation Error: Sandbox branch '${branch}' has not been pushed to origin yet.`,
         `On Sandbox branches (develop, feature, bugfix, hotfix, release), changes must be committed and pushed before deploying to Sandbox.`,
-        '',
-        'Push your branch first:',
+        "",
+        "Push your branch first:",
         `  git push -u origin ${branch}`
-      ].join('\n');
+      ].join("\n");
     }
   }
 
-  const aheadRes = runGit(['rev-list', '--count', `${compareRef}..HEAD`], repoRoot);
-  const aheadCount = aheadRes.status === 0 ? parseInt(aheadRes.stdout.trim(), 10) : 0;
+  const aheadRes = runGit(
+    ["rev-list", "--count", `${compareRef}..HEAD`],
+    repoRoot
+  );
+  const aheadCount =
+    aheadRes.status === 0 ? parseInt(aheadRes.stdout.trim(), 10) : 0;
   if (Number.isFinite(aheadCount) && aheadCount > 0) {
     return [
       `Validation Error: Sandbox branch '${branch}' has ${aheadCount} unpushed commit(s) ahead of '${compareRef}'.`,
       `All commits must be pushed to origin before deploying to Sandbox.`,
-      '',
-      'Push your commits first:',
+      "",
+      "Push your commits first:",
       `  git push origin ${branch}`
-    ].join('\n');
+    ].join("\n");
   }
 
   return null;
@@ -597,7 +646,6 @@ module.exports = {
   findRepoTestClasses,
   findUpFile,
   getDefaultSourceRoot,
-  getPowerShellExe,
   hasAnyFlag,
   mapOrgFlags,
   resolveFolderTarget,

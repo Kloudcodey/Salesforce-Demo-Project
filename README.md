@@ -4,7 +4,7 @@
 
 This guide explains how **DemoProject** (GitHub repository `Salesforce-Demo-Project`) moves Salesforce code and metadata changes from a developer's VS Code workstation to a **Salesforce Sandbox** and to **Salesforce Production**. It is intended for Salesforce administrators and developers.
 
-> **Scope Note:** The repository has six branches: `main`, `develop`, `feature`, `bugfix`, `hotfix`, and `release`. The `main` branch is for **Production**; all other branches are for **Sandbox**. Everything documented here reflects the project configuration (`.github/`, `.githooks/`, `.husky/`, `.vscode/`, and `deploy-all.ps1`).
+> **Scope Note:** The repository has six branches: `main`, `develop`, `feature`, `bugfix`, `hotfix`, `release`. The `main` branch is for **Production**; all other branches are for **Sandbox**. Everything documented here reflects the project configuration (`.github/`, `.githooks/`, `.husky/`, and `.vscode/`).
 
 ---
 
@@ -16,7 +16,7 @@ This guide explains how **DemoProject** (GitHub repository `Salesforce-Demo-Proj
 4. [Branching, Pull Requests, and Code Review](#4-branching-pull-requests-and-code-review)
 5. [GitHub Actions: Automation](#5-github-actions-automation)
 6. [Salesforce Environments: Sandbox and Production](#6-salesforce-environments-sandbox-and-production)
-7. [Production Deployment with `deploy-all.ps1`](#7-production-deployment-with-deploy-allps1)
+7. [Production Deployment with GitHub Actions](#7-production-deployment-with-github-actions)
 8. [Testing and Local Quality Checks](#8-testing-and-local-quality-checks)
 9. [Implementation Checklist](#9-implementation-checklist)
 10. [Glossary](#10-glossary)
@@ -26,7 +26,7 @@ This guide explains how **DemoProject** (GitHub repository `Salesforce-Demo-Proj
 
 ## 1. CI/CD Concepts and Architecture
 
-**CI/CD** stands for **Continuous Integration** and **Continuous Delivery/Deployment**. In DemoProject, every change is tracked in Git, reviewed through pull requests, and deployed to Salesforce either from VS Code (Sandbox) or via the `deploy-all.ps1` script (Production). GitHub Actions automates the pull request template, the PR branch checklist, and the synchronization of branches with `main`.
+**CI/CD** stands for **Continuous Integration** and **Continuous Delivery/Deployment**. In DemoProject, every change is tracked in Git, reviewed through pull requests, and deployed to Salesforce from VS Code (Sandbox) or by GitHub Actions (Production).
 
 ### End-to-End Architecture
 
@@ -41,18 +41,18 @@ flowchart TD
     WS -->|"commit & push"| GH
     WS -->|"deploy from VS Code (after commit & push)"| SB
     GH --> GHA
-    GH -->|"PR -> Admin approval -> merge -> deploy-all.ps1"| PROD
+    GH -->|"PR -> Admin approval -> merge -> validate and deploy workflow"| PROD
 ```
 
 ### Component Responsibilities
 
-| Component                 | Main Responsibility                                                                                              | Typical Output                      |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| **Developer workstation** | Create and edit Salesforce code and metadata in VS Code; commit and push with Source Control; deploy to Sandbox. | Committed source code               |
-| **GitHub repository**     | Version history, the six branches, pull requests, and review.                                                    | Reviewed source on `main`           |
-| **GitHub Actions**        | Applies the PR template, adds the branch checklist, and syncs branches with `main`.                              | PR descriptions and synced branches |
-| **Sandbox**               | Receives deployments from `develop`, `feature`, `bugfix`, `hotfix`, and `release`.                               | Working build for testing           |
-| **Production**            | Live Salesforce org; receives the `main` branch through `deploy-all.ps1`.                                        | Approved release                    |
+| Component                 | Main Responsibility                                                                                              | Typical Output                  |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| **Developer workstation** | Create and edit Salesforce code and metadata in VS Code; commit and push with Source Control; deploy to Sandbox. | Committed source code           |
+| **GitHub repository**     | Version history, the six branches, pull requests, and review.                                                    | Reviewed source on `main`       |
+| **GitHub Actions**        | Validates and deploys changed metadata from `main`; also automates PR checklists and branch synchronization.     | Validated Production deployment |
+| **Sandbox**               | Receives deployments from `develop`, `feature`, `bugfix`, `hotfix`, and `release`.                               | Working build for testing       |
+| **Production**            | Live Salesforce org; receives validated changes from `main` through GitHub Actions.                              | Approved release                |
 
 ### How a Change Travels
 
@@ -62,10 +62,10 @@ flowchart TD
 4. To go to Production, the developer creates a **pull request (PR)** into `main`.
 5. An **Admin** reviews the PR and approves the changes.
 6. The Admin merges the PR into the `main` branch.
-7. After the merge, `sf deploy` (which runs `deploy-all.ps1`) is run to start the deployment to Production.
+7. The **Validate and Deploy to Production** workflow validates and deploys changed metadata from `main`.
 8. The **Sync Branches with Main** workflow merges `main` into the other remote branches.
 
-> **Key Principle:** Changes reach Production only through a pull request, Admin approval, a merge into `main`, and the `deploy-all.ps1` script.
+> **Key Principle:** Changes reach Production through a reviewed and approved pull request merged into `main`, followed by successful GitHub Actions validation and deployment.
 
 ---
 
@@ -87,17 +87,17 @@ Daily workflow in VS Code:
 
 ### 2.2 Salesforce CLI
 
-The Salesforce CLI (`sf`) is used by `deploy-all.ps1` and by the `.githooks/post-checkout` Git hook.
+The Salesforce CLI (`sf`) is used by the project plugin and by the `.githooks/post-checkout` Git hook.
 
 | Example Command                                                                                                                                                    | What It Does                                                                                                                                  |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | `sf org list`                                                                                                                                                      | Shows the authorized orgs.                                                                                                                    |
-| `sf org display --target-org <username>`                                                                                                                           | Checks that the org can be reached (`deploy-all.ps1` runs this first).                                                                        |
+| `sf org display --target-org <username>`                                                                                                                           | Checks that the org can be reached.                                                                                                           |
 | `sf config set target-org <username>`                                                                                                                              | Sets the default org (the `post-checkout` hook runs this when switching branches).                                                            |
 | `sf validate`                                                                                                                                                      | Validates `force-app/main/default` against the target org without deploying, running only the repo's `@isTest` classes (`RunSpecifiedTests`). |
 | `sf validate <folder>:<name>`                                                                                                                                      | Validates specific files/components (e.g. `sf validate classes:ContactService` or `sf validate lwc:equipmentBooking`).                        |
 | `sf testing classes:<TestClass>`                                                                                                                                   | Runs the specified Apex test class (or all repo test classes when omitted) with code coverage on the Sandbox org (`DemoSandbox`).             |
-| `sf deploy`                                                                                                                                                        | Runs `deploy-all.ps1` with `-ExecutionPolicy Bypass` on Windows to deploy the project in order.                                               |
+| `sf deploy`                                                                                                                                                        | Deploys the default package directory using `sf project deploy start`.                                                                        |
 | `sf deploy <folder>:<name>`                                                                                                                                        | Deploys specific files/components (e.g. `sf deploy classes:ContactService` or `sf deploy lwc:equipmentBooking`).                              |
 | `sf project deploy start --metadata ApexClass:ContactService --target-org <username>`                                                                              | Deploys one named component.                                                                                                                  |
 | `sf project deploy start --source-dir <path> --target-org <username>`                                                                                              | Deploys a folder or file (for example, an object or a layout).                                                                                |
@@ -119,7 +119,6 @@ DemoProject/
 ├── .githooks/
 ├── .husky/
 ├── .vscode/
-├── deploy-all.ps1
 ├── package.json
 ├── sfdx-project.json
 ├── .forceignore
@@ -211,16 +210,7 @@ git push origin feature
 2. The PR template and branch checklist are added automatically (see [Section 5](#5-github-actions-automation)). Complete them.
 3. An **Admin** reviews the PR and approves the changes.
 4. The Admin merges the PR into the `main` branch.
-5. Check out `main` and pull the merged changes.
-6. Run the deployment from the project root:
-
-```powershell
-sf deploy
-```
-
-(`sf deploy` runs `deploy-all.ps1` via the project's Salesforce CLI plugin registered by `npm install` / `npm run sf:setup`; you can also run `powershell -ExecutionPolicy Bypass -File deploy-all.ps1` directly.)
-
-The script starts deploying to Production (see [Section 7](#7-production-deployment-with-deploy-allps1)).
+5. The **Validate and Deploy to Production** workflow starts automatically. Monitor its run in GitHub Actions and confirm that validation and deployment succeed.
 
 ### 4.3 Pull Request Templates
 
@@ -281,10 +271,10 @@ After a PR is merged into `main`, **Sync Branches with Main** merges `main` into
 
 ## 6. Salesforce Environments: Sandbox and Production
 
-| Environment    | Branches                                            | How Changes Get There                                                                |
-| -------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| **Sandbox**    | `develop`, `feature`, `bugfix`, `hotfix`, `release` | Commit and push, then deploy to the Sandbox org.                                     |
-| **Production** | `main`                                              | Pull request → Admin review and approval → merge into `main` → run `deploy-all.ps1`. |
+| Environment    | Branches                                            | How Changes Get There                                                                                |
+| -------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| **Sandbox**    | `develop`, `feature`, `bugfix`, `hotfix`, `release` | Commit and push, then deploy to the Sandbox org.                                                     |
+| **Production** | `main`                                              | Pull request → Admin review and approval → merge into `main` → GitHub Actions validates and deploys. |
 
 ### 6.1 Sandbox
 
@@ -297,7 +287,7 @@ After a PR is merged into `main`, **Sync Branches with Main** merges `main` into
 
 - Production is deployed from the `main` branch only.
 - Create a PR; an **Admin** reviews it, approves the changes, and merges it into `main`.
-- After the merge, run `sf deploy` (or `powershell -ExecutionPolicy Bypass -File deploy-all.ps1`) to start the deployment.
+- After the merge, the **Validate and Deploy to Production** workflow validates and deploys the changed metadata automatically.
 
 ### 6.3 Default Org per Branch
 
@@ -305,50 +295,13 @@ When you switch branches, the `post-checkout` hook sets the default target org a
 
 ---
 
-## 7. Production Deployment with `deploy-all.ps1`
+## 7. Production Deployment with GitHub Actions
 
-`deploy-all.ps1` deploys the entire Salesforce DX project in a fixed dependency order. Run it from the project root (the folder containing `sfdx-project.json`) after the PR has been approved and merged into `main`, and `main` is checked out and pulled.
+The **Validate and Deploy to Production** workflow runs when changes are pushed or merged into `main`. It calculates the Salesforce metadata delta, runs the configured LWC checks, authenticates to Production using the `SF_PROD_AUTH_URL` repository secret, validates the delta, and deploys it after validation succeeds.
 
-```powershell
-sf deploy
+To run it manually, use **Actions → Validate and Deploy to Production → Run workflow**. Choose `validate-only` to validate without deploying, or leave the mode as `validate-and-deploy` to deploy after a successful validation. The workflow can use `base_ref` to specify the commit/ref for calculating the delta.
 
-# Optional switches or targeted deploy/validate by <folder>:<name>
-sf deploy -DryRun
-sf deploy -StopOnError
-sf deploy --target-org "<org-username>"
-sf deploy classes:ContactService
-sf validate
-sf validate lwc:equipmentBooking
-```
-
-> **Setup for `sf deploy` and `sf validate`:** Running `npm install` (or `npm run sf:setup`) automatically links `scripts/sf-plugin` into your Salesforce CLI (`sf`) so `sf deploy` and `sf validate` work across PowerShell, Command Prompt, Git Bash, and macOS/Linux terminals.
-
-| Parameter      | Meaning                                                                                        |
-| -------------- | ---------------------------------------------------------------------------------------------- |
-| `-Username`    | Username of the org to deploy to (the script has a default Production username set inside it). |
-| `-DryRun`      | Only prints the commands; nothing is deployed.                                                 |
-| `-StopOnError` | Stops at the first failure instead of continuing.                                              |
-
-### 7.1 Deployment Order
-
-| Step  | Code and Metadata                           | How It Is Deployed                                                                                                                                                    |
-| ----- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **1** | Objects                                     | One object at a time; standard objects first, then custom objects (`*__*`).                                                                                           |
-| **2** | Apex classes, triggers, and test classes    | Helper test classes are deployed first; then each class or trigger is deployed together with its paired test class running only that test (`RunSpecifiedTests`).      |
-| **3** | LWC, Visualforce pages and components, Aura | One component/page at a time.                                                                                                                                         |
-| **4** | Page layouts                                | One layout file at a time (deployed by file path).                                                                                                                    |
-| **5** | Lightning pages (FlexiPages)                | One page at a time.                                                                                                                                                   |
-| **6** | All other code and metadata                 | Folder by folder in dependency order (for example, `labels`, `staticresources`, `tabs`, `flows`, `permissionsets`, `profiles`). Empty or missing folders are skipped. |
-
-### 7.2 What the Script Does
-
-- **Pre-check:** Runs `sf org display --target-org <username>` and exits if the org cannot be reached (skipped during `-DryRun`).
-- **Test classes:** Classes containing `@isTest` are treated as test classes and paired with classes/triggers by naming convention (for example, `ContactService` and `ContactServiceTest`, or `EquipmentBookingController` and `EquipmentBookingControllerTest`).
-- **Missing test class:** Prints a warning and lists the class/trigger in the summary, because Production rejects Apex without test coverage.
-- **Retry:** Items that fail in a step are retried once, resolving failures caused by dependencies deployed later in the same step.
-- **Summary:** Prints counts of succeeded and failed items (plus any Apex without test classes) and exits with code `1` if anything failed.
-
-> **Before You Run It:** Confirm the PR is approved and merged, you are on `main` with the latest changes pulled, and the default org is the Production org.
+For a manual full-package deployment to a non-Production org, the plugin command `sf deploy --target-org <org>` calls `sf project deploy start` against the default package directory. `sf deploy <folder>:<name>` deploys selected targets. These local commands are separate from the Production CI/CD workflow.
 
 ---
 
@@ -356,7 +309,7 @@ sf validate lwc:equipmentBooking
 
 | Check               | Tool or Command                                                   | When It Runs                                                                                                                                               |
 | ------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Apex unit tests** | `ContactServiceTest`, `EquipmentBookingControllerTest`            | During `deploy-all.ps1`, per class (`RunSpecifiedTests`).                                                                                                  |
+| **Apex unit tests** | `ContactServiceTest`, `EquipmentBookingControllerTest`            | During Salesforce validation/deployment, according to the configured test level.                                                                           |
 | **LWC Jest tests**  | `npm run test:unit` (`sfdx-lwc-jest`); `equipmentBooking.test.js` | On demand and for related files at commit.                                                                                                                 |
 | **ESLint**          | `npm run lint`                                                    | Pre-commit, for Aura and LWC JavaScript (`**/{aura,lwc}/**/*.js`).                                                                                         |
 | **Prettier**        | `npm run prettier` / `npm run prettier:verify`                    | Pre-commit, for supported file types (`.cls`, `.cmp`, `.component`, `.css`, `.html`, `.js`, `.json`, `.md`, `.page`, `.trigger`, `.xml`, `.yaml`, `.yml`). |
@@ -392,7 +345,7 @@ Run `npm install` once in the project root so Git hooks (`post-checkout` and `pr
 - [ ] Admin reviewed and approved the PR
 - [ ] Admin merged the PR into `main`
 - [ ] `main` checked out and up to date
-- [ ] `deploy-all.ps1` run and the summary shows no failures
+- [ ] Validate and Deploy to Production workflow completed successfully
 - [ ] Branches synchronized by the **Sync Branches with Main** workflow
 
 ---
@@ -415,7 +368,6 @@ Run `npm install` once in the project root so Git hooks (`post-checkout` and `pr
 | **Admin**             | The person who reviews and approves a PR and merges it into `main`.                                                                 |
 | **Runner**            | Machine that executes GitHub Actions jobs.                                                                                          |
 | **Git hook**          | Script that Git runs automatically, such as `post-checkout` or `pre-commit`.                                                        |
-| **`deploy-all.ps1`**  | PowerShell script that deploys the project to Production in a fixed order.                                                          |
 
 ---
 
