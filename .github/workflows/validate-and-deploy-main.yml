@@ -65,7 +65,8 @@ jobs:
           BASE_REF="${EVENT_BEFORE:-${INPUT_BASE:-HEAD~1}}"
 
           # If rapid pushes caused GitHub concurrency to cancel an intermediate queued run,
-          # diff from the most recent completed (non-cancelled) push run so no changes are lost.
+          # or if the prior push run failed before deploying, diff from the most recent
+          # completed successful push run so no un-deployed changes are lost.
           if [[ "${{ github.event_name }}" == "push" && -n "${EVENT_BEFORE:-}" && -n "${GITHUB_TOKEN:-}" ]]; then
             RECOVERED_BASE=$(node -e '
               const { execFileSync } = require("node:child_process");
@@ -83,7 +84,7 @@ jobs:
                   (r) => String(r.id) !== String(process.env.CURRENT_RUN_ID)
                 );
                 const beforeRun = runs.find((r) => r.head_sha === process.env.EVENT_BEFORE);
-                if (!beforeRun || beforeRun.conclusion !== "cancelled") return;
+                if (!beforeRun || beforeRun.conclusion === "success") return;
                 for (const r of runs) {
                   if (r.status === "completed" && r.conclusion === "success") {
                     try {
