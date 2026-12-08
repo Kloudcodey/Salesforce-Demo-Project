@@ -109,12 +109,10 @@ jobs:
             --out "${RUNNER_TEMP}/delta-plan.json" \
             --summary
 
-      - name: Install Salesforce CLI and link project plugin
+      - name: Install Salesforce CLI
         if: ${{ steps.delta.outputs.has_changes == 'true' }}
         shell: bash
-        run: |
-          npm install --global @salesforce/cli
-          node scripts/setup-sf-plugin.js
+        run: npm install --global @salesforce/cli
 
       - name: Install project dependencies and run LWC checks
         if: ${{ steps.delta.outputs.has_changes == 'true' }}
@@ -139,7 +137,7 @@ jobs:
           trap 'rm -f "$AUTH_FILE"' EXIT
           umask 077
           printf '%s' "$SF_PROD_AUTH_URL" > "$AUTH_FILE"
-          LOGIN_JSON="$(sf org login sfdx-url --sfdx-url-file "$AUTH_FILE" --set-default --json)"
+          LOGIN_JSON="$(sf org login sfdx-url --sfdx-url-file "$AUTH_FILE" --alias DemoProduction --set-default --json)"
           SF_PROD_USERNAME="$(printf '%s' "$LOGIN_JSON" | jq -r '.result.username // empty')"
           if [[ -z "$SF_PROD_USERNAME" ]]; then
             echo "::error::Could not read the Production org username from 'sf org login sfdx-url' output."
@@ -157,7 +155,7 @@ jobs:
           node .github/scripts/sf-run-delta.js \
             --mode validate \
             --plan "${RUNNER_TEMP}/delta-plan.json" \
-            --org "$SF_PROD_USERNAME" \
+            --org DemoProduction \
             --wait 30 \
             --report-out "$REPORT_FILE"
           SF_EXIT=$?
@@ -186,11 +184,9 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Install Salesforce CLI and link project plugin
+      - name: Install Salesforce CLI
         shell: bash
-        run: |
-          npm install --global @salesforce/cli
-          node scripts/setup-sf-plugin.js
+        run: npm install --global @salesforce/cli
 
       - name: Authenticate to Salesforce Production
         shell: bash
@@ -206,7 +202,7 @@ jobs:
           trap 'rm -f "$AUTH_FILE"' EXIT
           umask 077
           printf '%s' "$SF_PROD_AUTH_URL" > "$AUTH_FILE"
-          LOGIN_JSON="$(sf org login sfdx-url --sfdx-url-file "$AUTH_FILE" --set-default --json)"
+          LOGIN_JSON="$(sf org login sfdx-url --sfdx-url-file "$AUTH_FILE" --alias DemoProduction --set-default --json)"
           SF_PROD_USERNAME="$(printf '%s' "$LOGIN_JSON" | jq -r '.result.username // empty')"
           if [[ -z "$SF_PROD_USERNAME" ]]; then
             echo "::error::Could not read the Production org username from 'sf org login sfdx-url' output."
@@ -229,7 +225,7 @@ jobs:
           node .github/scripts/sf-run-delta.js \
             --mode deploy \
             --plan "$PLAN_FILE" \
-            --org "$SF_PROD_USERNAME" \
+            --org DemoProduction \
             --wait 30 \
             --report-out "$REPORT_FILE"
           DEPLOY_EXIT=$?
