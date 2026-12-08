@@ -9,5 +9,8 @@
       "prerun": "./src/hooks/prerun.js"
     },
     "topicSeparator": " "
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2"
   }
 }
