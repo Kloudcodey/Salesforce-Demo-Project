@@ -181,7 +181,7 @@ const FLAGS_WITH_VALUE = new Set([
  */
 function getMetadataBaseName(fileName) {
   const withoutMeta = fileName.replace(/-meta\.xml$/i, "");
-  const dotIdx = withoutMeta.indexOf(".");
+  const dotIdx = withoutMeta.lastIndexOf(".");
   return dotIdx > 0 ? withoutMeta.slice(0, dotIdx) : withoutMeta;
 }
 
@@ -382,15 +382,34 @@ function mapOrgFlags(args) {
 }
 
 /**
- * Resolve an org USERNAME for the current contributor, using the same precedence
- * as .githooks/post-checkout: env var -> .env -> git config. No alias lookup and
- * no hardcoded user: usernames are unique per person.
+ * Read a default org username (`production` or `sandbox`) from config/orgs.json.
  * @param {string} repoRoot
- * @param {{envVar: string, gitKey: string, label: string}} cfg
+ * @param {'production'|'sandbox'} envKey
+ * @returns {string}
+ */
+function readOrgFromConfig(repoRoot, envKey) {
+  const cfgPath = path.join(repoRoot, "config", "orgs.json");
+  if (!fs.existsSync(cfgPath)) {
+    return "";
+  }
+  try {
+    const data = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
+    const val = data && data[envKey];
+    return typeof val === "string" ? val.trim() : "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Resolve an org USERNAME for the current contributor, using the same precedence
+ * as .githooks/post-checkout: env var -> .env -> git config -> config/orgs.json.
+ * @param {string} repoRoot
+ * @param {{envVar: string, gitKey: string, configKey: 'production'|'sandbox', label: string}} cfg
  * @returns {string}
  */
 function resolveOrgUsername(repoRoot, cfg) {
-  const { envVar, gitKey, label } = cfg;
+  const { envVar, gitKey, configKey, label } = cfg;
   if (process.env[envVar] && process.env[envVar].trim()) {
     return process.env[envVar].trim();
   }
@@ -415,14 +434,19 @@ function resolveOrgUsername(repoRoot, cfg) {
     return gitCfg.stdout.trim();
   }
 
+  const fromConfig = readOrgFromConfig(repoRoot, configKey);
+  if (fromConfig) {
+    return fromConfig;
+  }
+
   throw new Error(
-    `No ${label} org username configured. Run: git config ${gitKey} <your-org-username> ` +
-      `(or set ${envVar} in .env).`
+    `No ${label} org username configured. Set '${configKey}' in config/orgs.json, ` +
+      `run 'git config ${gitKey} <your-org-username>', or set ${envVar} in .env.`
   );
 }
 
 /**
- * Resolve the Sandbox org username (SF_SANDBOX_ORG env -> .env -> git config sf.sandbox-org).
+ * Resolve the Sandbox org username (SF_SANDBOX_ORG env -> .env -> git config sf.sandbox-org -> config/orgs.json).
  * @param {string} repoRoot
  * @returns {string}
  */
@@ -430,12 +454,13 @@ function resolveSandboxOrg(repoRoot) {
   return resolveOrgUsername(repoRoot, {
     envVar: "SF_SANDBOX_ORG",
     gitKey: "sf.sandbox-org",
+    configKey: "sandbox",
     label: "Sandbox"
   });
 }
 
 /**
- * Resolve the Production org username (SF_PROD_ORG env -> .env -> git config sf.prod-org).
+ * Resolve the Production org username (SF_PROD_ORG env -> .env -> git config sf.prod-org -> config/orgs.json).
  * @param {string} repoRoot
  * @returns {string}
  */
@@ -443,6 +468,7 @@ function resolveProdOrg(repoRoot) {
   return resolveOrgUsername(repoRoot, {
     envVar: "SF_PROD_ORG",
     gitKey: "sf.prod-org",
+    configKey: "production",
     label: "Production"
   });
 }
@@ -468,6 +494,7 @@ function buildTargetArgs(sourceRoot, resolvedTargets, flagArgs, options) {
 
   const repoTestClasses = findRepoTestClasses(sourceRoot);
   const apexTargets = resolvedTargets.filter((t) => t.isApex);
+  let hasUnmatchedApex = false;
 
   for (const target of resolvedTargets) {
     sourceDirs.add(target.sourcePath);
@@ -489,10 +516,13 @@ function buildTargetArgs(sourceRoot, resolvedTargets, flagArgs, options) {
           if (fs.existsSync(matchedPath)) {
             sourceDirs.add(matchedPath);
           }
-        } else if (options.warnMissingTest) {
-          console.warn(
-            `WARNING: no test class found for ${target.componentName}`
-          );
+        } else {
+          hasUnmatchedApex = true;
+          if (options.warnMissingTest) {
+            console.warn(
+              `WARNING: no test class found for ${target.componentName}`
+            );
+          }
         }
       }
     }
@@ -503,7 +533,12 @@ function buildTargetArgs(sourceRoot, resolvedTargets, flagArgs, options) {
   }
 
   if (!hasTestFlags) {
-    if (testsToRun.size > 0) {
+    if (hasUnmatchedApex && repoTestClasses.length > 0) {
+      args.push("--test-level", "RunSpecifiedTests");
+      for (const t of repoTestClasses) {
+        args.push("--tests", t);
+      }
+    } else if (testsToRun.size > 0) {
       args.push("--test-level", "RunSpecifiedTests");
       for (const t of testsToRun) {
         args.push("--tests", t);

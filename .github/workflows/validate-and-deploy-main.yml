@@ -43,12 +43,12 @@ jobs:
 
     steps:
       - name: Checkout main branch with commit history
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
 
@@ -98,7 +98,7 @@ jobs:
               run().catch(() => {});
             ')
             if [[ -n "${RECOVERED_BASE:-}" ]]; then
-              echo "Recovered base commit ${RECOVERED_BASE} (previous queued run was cancelled)."
+              echo "Recovered base commit ${RECOVERED_BASE} (previous run did not complete deployment)."
               BASE_REF="$RECOVERED_BASE"
             fi
           fi
@@ -177,12 +177,12 @@ jobs:
 
     steps:
       - name: Checkout main branch with commit history
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
 
