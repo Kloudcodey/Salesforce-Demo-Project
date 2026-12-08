@@ -16,14 +16,14 @@ case "$BRANCH" in
     ENV_NAME="production"
     ENV_VAR="SF_PROD_ORG"
     GIT_KEY="sf.prod-org"
-    PRIMARY_ALIAS="DemoProduction"
+    # PRIMARY_ALIAS="DemoProduction"
     FALLBACK_USER="tauheed.ansari_ctvxbo4s9upoqn@kloudcodey.com"
     ;;
   develop|develop/*|bugfix*|hotfix*|release*|feature*)
     ENV_NAME="sandbox"
     ENV_VAR="SF_SANDBOX_ORG"
     GIT_KEY="sf.sandbox-org"
-    PRIMARY_ALIAS="DemoSandbox"
+    # PRIMARY_ALIAS="DemoSandbox"
     FALLBACK_USER="tauheed.ansari_ctvxbo4s9upoqn@kloudcodey.com.demobox"
     ;;
   *)
