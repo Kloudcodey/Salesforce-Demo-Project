@@ -5,18 +5,8 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
 
-const STAGE_NAMES = {
-  1: "Object and its fields",
-  2: "Permission Set",
-  3: "Apex classes",
-  4: "LWC, VF page, Aura Component",
-  5: "Page Layout",
-  6: "Lightning Page Layout",
-  7: "Others"
-};
-
 /**
- * Parse CLI arguments: --mode <validate|deploy> --plan <path> [--report-out <path>] [--org <username>] [--wait <min>] [--dry-run]
+ * Parse CLI arguments: --mode <validate|deploy> --plan <path> [--report-out <path>] [--org <aliasOrUsername>] [--wait <min>] [--dry-run]
  * @param {string[]} argv
  */
 function parseArgs(argv) {
@@ -24,7 +14,7 @@ function parseArgs(argv) {
     mode: "validate",
     plan: "",
     reportOut: "",
-    org: process.env.SF_PROD_USERNAME || "",
+    org: process.env.SF_PROD_USERNAME || "DemoProduction",
     wait: "30",
     dryRun: false
   };
@@ -168,58 +158,143 @@ function extractDeployId(text) {
     text.match(/Deploy ID:\s*(0Af[A-Za-z0-9]+)/i) ||
     text.match(
       /Successfully validated the deployment\s*\((0Af[A-Za-z0-9]+)\)/i
-    );
+    ) ||
+    text.match(/\bID:\s*(0Af[A-Za-z0-9]+)/i);
   return match ? match[1] : "";
 }
 
-function buildStageArgs(
-  targets,
+function isApexSourcePath(relPath) {
+  const normalized = String(relPath || "")
+    .replace(/\\/g, "/")
+    .toLowerCase();
+  return (
+    normalized.startsWith("force-app/main/default/classes/") ||
+    normalized.startsWith("force-app/main/default/triggers/")
+  );
+}
+
+function findMatchingTestClass(name, testNames) {
+  const withoutTrigger = name.replace(/Trigger$/i, "");
+  const bases = withoutTrigger !== name ? [name, withoutTrigger] : [name];
+  for (const b of bases) {
+    const candidates = [
+      `${b}Test`,
+      `${b}_Test`,
+      `${b}Tests`,
+      `${b}_Tests`,
+      `Test${b}`,
+      `Test_${b}`
+    ];
+    for (const c of candidates) {
+      const hit = testNames.find((t) => t.toLowerCase() === c.toLowerCase());
+      if (hit) {
+        return hit;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Determine Apex test flags only when the delta contains Apex classes or triggers.
+ * Production orgs reject NoTestRun whenever Apex metadata is included.
+ * @param {string[]} sourceDirs
+ * @param {string[]} repoTestClasses
+ * @returns {string[] | null}
+ */
+function resolveApexTestArgs(sourceDirs, repoTestClasses) {
+  const apexPaths = sourceDirs.filter(isApexSourcePath);
+  if (apexPaths.length === 0) {
+    return null;
+  }
+
+  const allTests = Array.isArray(repoTestClasses) ? repoTestClasses : [];
+  const selectedTests = new Set();
+  let hasUnmatchedApex = false;
+
+  for (const apexPath of apexPaths) {
+    const baseName = path
+      .basename(apexPath)
+      .replace(/-meta\.xml$/i, "")
+      .replace(/\.(cls|trigger)$/i, "");
+    let isTestClass = false;
+    if (apexPath.toLowerCase().endsWith(".cls") && fs.existsSync(apexPath)) {
+      const content = fs.readFileSync(apexPath, "utf8");
+      isTestClass = /@isTest\b/i.test(content);
+    }
+
+    if (isTestClass) {
+      selectedTests.add(baseName);
+    } else {
+      const matched = findMatchingTestClass(baseName, allTests);
+      if (matched) {
+        selectedTests.add(matched);
+      } else {
+        hasUnmatchedApex = true;
+      }
+    }
+  }
+
+  const testsToRun =
+    hasUnmatchedApex && allTests.length > 0
+      ? allTests
+      : Array.from(selectedTests);
+
+  if (testsToRun.length > 0) {
+    const args = ["--test-level", "RunSpecifiedTests"];
+    for (const cls of testsToRun) {
+      args.push("--tests", cls);
+    }
+    return args;
+  }
+
+  return ["--test-level", "RunLocalTests"];
+}
+
+/**
+ * Build `sf project deploy validate` or `sf project deploy start` arguments
+ * scoped strictly to the changed/deleted metadata in `main`.
+ * @param {string[]} sourceDirs
+ * @param {boolean} isDeploy
+ * @param {{ org: string, wait: string }} opts
+ * @param {string | null} destructivePath
+ * @param {string | null} manifestPath
+ * @param {string[]} testClasses
+ */
+function buildDeltaCommandArgs(
+  sourceDirs,
   isDeploy,
   opts,
   destructivePath,
   manifestPath,
   testClasses
 ) {
-  if (targets.length > 0) {
-    const args = [
-      isDeploy ? "deploy" : "validate",
-      ...targets,
-      "--target-org",
-      opts.org,
-      "--wait",
-      opts.wait
-    ];
-    if (destructivePath) {
-      args.push("--post-destructive-changes", destructivePath);
-    }
-    return args;
-  }
+  const args = ["project", "deploy", isDeploy ? "start" : "validate"];
 
-  const args = [
-    "project",
-    "deploy",
-    isDeploy ? "start" : "validate",
-    "--target-org",
-    opts.org,
-    "--wait",
-    opts.wait
-  ];
-  if (manifestPath) {
+  if (sourceDirs.length > 0) {
+    for (const dir of sourceDirs) {
+      args.push("--source-dir", dir);
+    }
+  } else if (manifestPath) {
     args.push("--manifest", manifestPath);
   }
+
   if (destructivePath) {
     args.push("--post-destructive-changes", destructivePath);
   }
-  if (!isDeploy && Array.isArray(testClasses) && testClasses.length > 0) {
-    args.push("--test-level", "RunSpecifiedTests");
-    for (const cls of testClasses) {
-      args.push("--tests", cls);
-    }
+
+  const apexTestArgs = resolveApexTestArgs(sourceDirs, testClasses);
+  if (apexTestArgs) {
+    args.push(...apexTestArgs);
+  } else if (!isDeploy) {
+    args.push("--test-level", "NoTestRun");
   }
+
+  args.push("--target-org", opts.org, "--wait", opts.wait, "--verbose");
   return args;
 }
 
-function fetchStageReport(deployId, opts, isDeploy, covDir) {
+function fetchDeployReport(deployId, opts, includeCoverage, covDir) {
   if (!deployId) {
     return null;
   }
@@ -233,7 +308,7 @@ function fetchStageReport(deployId, opts, isDeploy, covDir) {
     opts.org,
     "--json"
   ];
-  if (!isDeploy) {
+  if (includeCoverage) {
     reportArgs.push(
       "--coverage-formatters",
       "json-summary",
@@ -248,7 +323,7 @@ function fetchStageReport(deployId, opts, isDeploy, covDir) {
   try {
     const parsed = JSON.parse(res.stdout);
     const covFile = path.join(covDir, "coverage", "coverage-summary.json");
-    if (!isDeploy && fs.existsSync(covFile)) {
+    if (includeCoverage && fs.existsSync(covFile)) {
       parsed._coverageSummary = JSON.parse(fs.readFileSync(covFile, "utf8"));
     }
     return parsed;
@@ -257,26 +332,17 @@ function fetchStageReport(deployId, opts, isDeploy, covDir) {
   }
 }
 
-function normalizeStages(plan) {
-  if (Array.isArray(plan.stages) && plan.stages.length > 0) {
-    return plan.stages;
-  }
-  const fallbackTargets = Array.isArray(plan.targetSpecs)
-    ? plan.targetSpecs
-    : [];
-  return Object.entries(STAGE_NAMES).map(([num, name]) => ({
-    stage: Number(num),
-    name,
-    sourceDirs: Number(num) === 7 ? plan.sourceDirs || [] : [],
-    targetSpecs: Number(num) === 7 ? fallbackTargets : []
-  }));
-}
-
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
+  if (opts.mode !== "validate" && opts.mode !== "deploy") {
+    console.error(
+      `Invalid --mode '${opts.mode}'. Expected 'validate' or 'deploy'.`
+    );
+    process.exit(1);
+  }
   if (!opts.org) {
     console.error(
-      "Missing org username: pass --org <username> or set SF_PROD_USERNAME."
+      "Missing org alias/username: pass --org <aliasOrUsername> or set SF_PROD_USERNAME."
     );
     process.exit(1);
   }
@@ -286,17 +352,22 @@ async function main() {
   }
 
   const plan = JSON.parse(fs.readFileSync(opts.plan, "utf8"));
-  if (!plan.hasSalesforceChanges) {
+  const sourceDirs = Array.isArray(plan.sourceDirs)
+    ? plan.sourceDirs.filter((d) => fs.existsSync(d))
+    : [];
+  const hasDeletions =
+    Array.isArray(plan.deletedPaths) && plan.deletedPaths.length > 0;
+
+  if (
+    !plan.hasSalesforceChanges ||
+    (sourceDirs.length === 0 && !hasDeletions)
+  ) {
     console.log("No deployable Salesforce metadata changes in delta plan.");
     process.exit(0);
   }
 
   const isDeploy = opts.mode === "deploy";
-  const stages = normalizeStages(plan);
   const workRoot = fs.mkdtempSync(path.join(os.tmpdir(), "sf-delta-"));
-  const stageReports = [];
-  const priorTargets = [];
-  let overallExit = 0;
 
   try {
     const { manifestPath, destructivePath } = buildDestructiveManifests(
@@ -304,104 +375,57 @@ async function main() {
       workRoot
     );
 
-    for (const st of stages) {
-      const stageTargets = Array.isArray(st.targetSpecs) ? st.targetSpecs : [];
-      const attachDestructive = st.stage === 7 && Boolean(destructivePath);
+    const sfArgs = buildDeltaCommandArgs(
+      sourceDirs,
+      isDeploy,
+      opts,
+      destructivePath,
+      sourceDirs.length === 0 ? manifestPath : null,
+      plan.testClasses
+    );
 
-      if (stageTargets.length === 0 && !attachDestructive) {
-        console.log(`--- Stage ${st.stage}: ${st.name} (skipped) ---`);
-        continue;
-      }
-
-      console.log(`\n=== Stage ${st.stage}: ${st.name} ===`);
-      const sfArgs = buildStageArgs(
-        stageTargets,
-        isDeploy,
-        opts,
-        attachDestructive ? destructivePath : null,
-        stageTargets.length === 0 ? manifestPath : null,
-        plan.testClasses
-      );
-
-      if (opts.dryRun) {
-        console.log(`DRY RUN: sf ${sfArgs.join(" ")}`);
-        priorTargets.push(...stageTargets);
-        continue;
-      }
-
-      console.log(`> sf ${sfArgs.join(" ")}`);
-      let { status, output } = await runSfStreaming(sfArgs);
-
-      // During check-only validation, if a later stage fails because it references a component
-      // added/modified in an earlier stage of this same merge, validate cumulative stages 1..k together.
-      if (
-        !isDeploy &&
-        status !== 0 &&
-        priorTargets.length > 0 &&
-        stageTargets.length > 0
-      ) {
-        const cumulativeTargets = [...priorTargets, ...stageTargets];
-        console.log(
-          `\nStage ${st.stage} standalone validation failed; retrying check-only validation with Stages 1..${st.stage} together...`
-        );
-        const retryArgs = buildStageArgs(
-          cumulativeTargets,
-          false,
-          opts,
-          attachDestructive ? destructivePath : null,
-          null,
-          plan.testClasses
-        );
-        console.log(`> sf ${retryArgs.join(" ")}`);
-        const retryRes = await runSfStreaming(retryArgs);
-        status = retryRes.status;
-        output = retryRes.output;
-      }
-
-      const deployId = extractDeployId(output);
-      const covDir = path.join(workRoot, `cov-stage-${st.stage}`);
-      const report = fetchStageReport(deployId, opts, isDeploy, covDir);
-
-      stageReports.push({
-        stage: st.stage,
-        name: st.name,
-        targets: stageTargets,
-        deployId,
-        status: status === 0 ? "Succeeded" : "Failed",
-        success: status === 0,
-        report
-      });
-
-      priorTargets.push(...stageTargets);
-
-      if (status !== 0) {
-        overallExit = status;
-        console.error(`\nStage ${st.stage} (${st.name}) failed. Stopping.`);
-        break;
-      }
+    if (opts.dryRun) {
+      console.log(`DRY RUN: sf ${sfArgs.join(" ")}`);
+      process.exit(0);
     }
 
-    if (opts.reportOut && !opts.dryRun) {
+    console.log(`> sf ${sfArgs.join(" ")}`);
+    const { status, output } = await runSfStreaming(sfArgs);
+
+    const deployId = extractDeployId(output);
+    const hasApexTests = sourceDirs.some(isApexSourcePath);
+    const covDir = path.join(workRoot, "cov-report");
+    const report = fetchDeployReport(
+      deployId,
+      opts,
+      !isDeploy && hasApexTests,
+      covDir
+    );
+
+    if (opts.reportOut) {
       fs.mkdirSync(path.dirname(path.resolve(opts.reportOut)), {
         recursive: true
       });
+      const payload = report || {
+        status: status === 0 ? 0 : 1,
+        message:
+          status === 0
+            ? ""
+            : "Salesforce CLI failed before returning a deploy report.",
+        result: {
+          id: deployId,
+          status: status === 0 ? "Succeeded" : "Failed",
+          success: status === 0
+        }
+      };
       fs.writeFileSync(
         opts.reportOut,
-        JSON.stringify(
-          {
-            multiStage: true,
-            mode: opts.mode,
-            status: overallExit === 0 ? 0 : 1,
-            stages: stageReports
-          },
-          null,
-          2
-        ),
+        JSON.stringify(payload, null, 2),
         "utf8"
       );
     }
 
-    process.exit(overallExit);
+    process.exit(status);
   } finally {
     fs.rmSync(workRoot, { recursive: true, force: true });
   }
