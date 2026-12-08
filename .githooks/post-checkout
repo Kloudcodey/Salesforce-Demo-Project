@@ -28,21 +28,31 @@ case "$BRANCH" in
     ;;
 esac
 
-# Extend PATH for GUI Git clients (VS Code, GitHub Desktop, Sourcetree, etc.)
+# Extend PATH for GUI Git clients (VS Code, GitHub Desktop, Sourcetree, GitKraken, etc.)
 extend_gui_path() {
   for dir in \
     "/opt/homebrew/bin" \
     "/usr/local/bin" \
+    "/home/linuxbrew/.linuxbrew/bin" \
+    "/snap/bin" \
+    "/Applications/sf.app/Contents/bin" \
     "$HOME/.local/bin" \
     "$HOME/.npm-global/bin" \
     "$HOME/.volta/bin" \
     "$HOME/.asdf/shims" \
+    "$HOME/.local/share/mise/shims" \
+    "$HOME/.nodenv/shims" \
+    "$HOME/.fnm/aliases/default/bin" \
     "$HOME/AppData/Roaming/npm" \
     "$HOME/AppData/Local/sf/bin" \
     "$HOME/AppData/Local/Programs/nodejs" \
+    "$HOME/AppData/Local/Volta/bin" \
+    "$HOME/scoop/shims" \
     "/c/Program Files/sf/bin" \
     "/c/Program Files (x86)/sf/bin" \
-    "/c/Program Files/nodejs"; do
+    "/c/Program Files/nodejs" \
+    "/c/Program Files (x86)/nodejs" \
+    "/c/ProgramData/chocolatey/bin"; do
     if [ -d "$dir" ]; then
       PATH="$PATH:$dir"
     fi
@@ -54,16 +64,23 @@ extend_gui_path() {
     fi
   fi
   if command -v cygpath >/dev/null 2>&1; then
+    prog86=$(printenv "PROGRAMFILES(X86)" 2>/dev/null || true)
     for win_dir in \
       "${PROGRAMFILES:-}/sf/bin" \
       "${PROGRAMFILES:-}/nodejs" \
       "${ProgramW6432:-}/sf/bin" \
       "${ProgramW6432:-}/nodejs" \
+      "${prog86:-}/sf/bin" \
+      "${prog86:-}/nodejs" \
       "${LOCALAPPDATA:-}/sf/bin" \
       "${LOCALAPPDATA:-}/Programs/nodejs" \
-      "${APPDATA:-}/npm"; do
+      "${LOCALAPPDATA:-}/Volta/bin" \
+      "${APPDATA:-}/npm" \
+      "${USERPROFILE:-}/scoop/shims" \
+      "${NVM_SYMLINK:-}" \
+      "${FNM_MULTISHELL_PATH:-}"; do
       case "$win_dir" in
-        /*) continue ;;
+        ""|/*) continue ;;
       esac
       posix_dir=$(cygpath -u "$win_dir" 2>/dev/null) || true
       if [ -n "$posix_dir" ] && [ -d "$posix_dir" ]; then
@@ -76,6 +93,18 @@ extend_gui_path() {
 
 if ! command -v sf >/dev/null 2>&1 || ! command -v node >/dev/null 2>&1; then
   extend_gui_path
+fi
+
+# Fallback to Salesforce CLI's bundled Node runtime if system node is not installed
+if ! command -v node >/dev/null 2>&1 && command -v sf >/dev/null 2>&1; then
+  sf_path=$(command -v sf 2>/dev/null) || true
+  if [ -n "$sf_path" ]; then
+    sf_client_bin="$(dirname "$sf_path")/../client/bin"
+    if [ -d "$sf_client_bin" ]; then
+      PATH="$PATH:$sf_client_bin"
+      export PATH
+    fi
+  fi
 fi
 
 if ! command -v sf >/dev/null 2>&1; then
@@ -116,32 +145,64 @@ if [ -z "$OVERRIDE_ORG" ]; then
   OVERRIDE_ORG=$(git config --get "$GIT_KEY" 2>/dev/null | tr -d '\r' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//') || true
 fi
 
+# Primary path: fast cross-platform resolution across any authenticated org on this laptop/system
+RESOLVE_SCRIPT="$REPO_ROOT/.githooks/resolve-org.js"
+if command -v node >/dev/null 2>&1 && [ -f "$RESOLVE_SCRIPT" ]; then
+  RESOLVED_LINE=$(node -e '
+    const { spawnSync } = require("node:child_process");
+    const args = [process.argv[1], "--env", process.argv[2], "--repo", process.argv[3], "--branch", process.argv[4], "--apply", "--json"];
+    if (process.argv[5]) args.push("--override", process.argv[5]);
+    const res = spawnSync(process.execPath, args, { encoding: "utf8" });
+    if (res.stdout) {
+      try {
+        const data = JSON.parse(res.stdout.trim());
+        const status = data.ok ? (data.applied ? "APPLIED" : "FOUND") : (data.reason === "override_not_found" ? "OVERRIDE_MISSING" : "NOT_FOUND");
+        process.stdout.write([status, data.target || "", data.source || ""].join("\t"));
+      } catch {}
+    }
+  ' "$RESOLVE_SCRIPT" "$ENV_NAME" "$REPO_ROOT" "$BRANCH" "$OVERRIDE_ORG" 2>/dev/null) || true
+
+  STATUS=$(printf '%s' "$RESOLVED_LINE" | awk -F '\t' '{print $1}')
+  TARGET_ORG=$(printf '%s' "$RESOLVED_LINE" | awk -F '\t' '{print $2}')
+
+  if [ "$STATUS" = "APPLIED" ] && [ -n "$TARGET_ORG" ]; then
+    echo "Git: Branch '$BRANCH' -> default org set to '$TARGET_ORG'"
+    exit 0
+  fi
+
+  if [ "$STATUS" = "FOUND" ] && [ -n "$TARGET_ORG" ]; then
+    if set_target_org "$TARGET_ORG"; then
+      echo "Git: Branch '$BRANCH' -> default org set to '$TARGET_ORG'"
+      exit 0
+    fi
+  fi
+
+  if [ "$STATUS" = "OVERRIDE_MISSING" ] && [ -n "$OVERRIDE_ORG" ]; then
+    if set_target_org "$OVERRIDE_ORG"; then
+      echo "Git: Branch '$BRANCH' -> default org set to '$OVERRIDE_ORG'"
+      exit 0
+    fi
+    echo "Git: Warning - configured $ENV_NAME org '$OVERRIDE_ORG' ($GIT_KEY / $ENV_VAR) is not authenticated." >&2
+    echo "Run: sf org login web --alias $OVERRIDE_ORG" >&2
+    exit 0
+  fi
+fi
+
+# Fallback path when Node.js is unavailable
 if [ -n "$OVERRIDE_ORG" ]; then
   if set_target_org "$OVERRIDE_ORG"; then
     echo "Git: Branch '$BRANCH' -> default org set to '$OVERRIDE_ORG'"
     exit 0
   fi
   echo "Git: Warning - configured $ENV_NAME org '$OVERRIDE_ORG' ($GIT_KEY / $ENV_VAR) is not authenticated." >&2
-  echo "Run: sf org login web (and authenticate as '$OVERRIDE_ORG')" >&2
+  echo "Run: sf org login web --alias $OVERRIDE_ORG" >&2
   exit 0
 fi
 
-# Fallback: read default username for this environment from config/orgs.json
 CONFIG_FILE="$REPO_ROOT/config/orgs.json"
 FALLBACK_USER=""
 if [ -f "$CONFIG_FILE" ]; then
-  if command -v node >/dev/null 2>&1; then
-    FALLBACK_USER=$(node -e '
-      try {
-        const cfg = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
-        const v = cfg && cfg[process.argv[2]];
-        if (typeof v === "string" && v.trim()) process.stdout.write(v.trim());
-      } catch {}
-    ' "$CONFIG_FILE" "$ENV_NAME" 2>/dev/null) || true
-  fi
-  if [ -z "$FALLBACK_USER" ]; then
-    FALLBACK_USER=$(grep -E "\"${ENV_NAME}\"[[:space:]]*:" "$CONFIG_FILE" 2>/dev/null | head -n 1 | tr -d '\r' | sed -E "s/.*\"${ENV_NAME}\"[[:space:]]*:[[:space:]]*\"([^\"]+)\".*/\1/") || true
-  fi
+  FALLBACK_USER=$(grep -E "\"${ENV_NAME}\"[[:space:]]*:" "$CONFIG_FILE" 2>/dev/null | head -n 1 | tr -d '\r' | sed -E "s/.*\"${ENV_NAME}\"[[:space:]]*:[[:space:]]*\"([^\"]+)\".*/\1/") || true
 fi
 
 if [ -n "$FALLBACK_USER" ] && set_target_org "$FALLBACK_USER"; then
@@ -150,5 +211,10 @@ if [ -n "$FALLBACK_USER" ] && set_target_org "$FALLBACK_USER"; then
 fi
 
 echo "Git: Warning - no authenticated $ENV_NAME org found for branch '$BRANCH'." >&2
-echo "Authenticate your org with 'sf org login web' (expected '${FALLBACK_USER:-<unset>}' from config/orgs.json) or set your laptop's org username: git config $GIT_KEY <your-org-username>" >&2
+if [ "$ENV_NAME" = "sandbox" ]; then
+  echo "Authenticate your Sandbox org with: sf org login web --instance-url https://test.salesforce.com --alias DemoSandbox" >&2
+else
+  echo "Authenticate your Production org with: sf org login web --alias DemoProduction" >&2
+fi
+echo "Or map your specific org on this laptop: git config $GIT_KEY <your-org-alias-or-username>" >&2
 exit 0

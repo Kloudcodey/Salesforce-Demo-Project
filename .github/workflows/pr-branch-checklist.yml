@@ -1,7 +1,7 @@
 name: PR Branch Checklist
 
 on:
-  pull_request:
+  pull_request_target:
     types: [opened]
 
 permissions:
@@ -9,7 +9,6 @@ permissions:
 
 jobs:
   add-checklist:
-    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - name: Append checklist by branch type
@@ -21,23 +20,9 @@ jobs:
             const marker = '<!-- branch-checklist -->';
 
             const lists = {
-              feature: `
-            ### Feature Checklist
-            - [ ] Apex tests pass (75%+ coverage)
-            - [ ] LWC/Flow tested in sandbox
-            - [ ] Permission sets updated
-            - [ ] Dry-run deploy OK`,
-              bugfix: `
-            ### Bugfix Checklist
-            - [ ] Root cause described
-            - [ ] Regression test added
-            - [ ] Tested in sandbox`,
-              hotfix: `
-            ### Hotfix Checklist
-            - [ ] Prod issue linked
-            - [ ] Minimal change only
-            - [ ] Dry-run deploy to prod OK
-            - [ ] Also merge to develop`,
+              feature: '\n### Feature Checklist\n- [ ] Apex tests pass (75%+ coverage)\n- [ ] LWC/Flow tested in sandbox\n- [ ] Permission sets updated\n- [ ] Dry-run deploy OK',
+              bugfix: '\n### Bugfix Checklist\n- [ ] Root cause described\n- [ ] Regression test added\n- [ ] Tested in sandbox',
+              hotfix: '\n### Hotfix Checklist\n- [ ] Prod issue linked\n- [ ] Minimal change only\n- [ ] Dry-run deploy to prod OK\n- [ ] Also merge to develop',
             };
 
             const match = head.match(/^(feature|bugfix|hotfix)(?:\/|[-_]|$)/i);
@@ -46,10 +31,25 @@ jobs:
               return;
             }
             const kind = match[1].toLowerCase();
+            const expectedHeading = `## ${kind === 'bugfix' ? 'Bug fix' : kind.charAt(0).toUpperCase() + kind.slice(1)}`;
 
-            // Wait briefly when PR body starts empty so Apply PR Template finishes first
-            if (!pr.body?.trim()) {
-              await new Promise((resolve) => setTimeout(resolve, 4000));
+            // Wait briefly for Apply PR Template when the PR started empty or with the generic default template
+            const initialBody = (pr.body || '').trim();
+            const shouldWaitForTemplate =
+              !initialBody || (initialBody.startsWith('## Summary') && !initialBody.startsWith(expectedHeading));
+            if (shouldWaitForTemplate) {
+              for (let attempt = 0; attempt < 6; attempt++) {
+                await new Promise((resolve) => setTimeout(resolve, 2000));
+                const { data: probe } = await github.rest.pulls.get({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  pull_number: pr.number,
+                });
+                const probeBody = (probe.body || '').trim();
+                if (probeBody.startsWith(expectedHeading) || probeBody.includes(marker)) {
+                  break;
+                }
+              }
             }
 
             const { data: latestPr } = await github.rest.pulls.get({
