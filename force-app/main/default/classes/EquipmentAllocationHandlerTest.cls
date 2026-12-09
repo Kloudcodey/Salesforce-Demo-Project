@@ -22,14 +22,29 @@ private class EquipmentAllocationHandlerTest {
     return eq;
   }
 
+  // One parent Booking is created once per test method and reused.
+  private static Booking__c testBooking;
+
+  private static Booking__c getBooking() {
+    if (testBooking == null) {
+      testBooking = new Booking__c();
+        // TODO: add every REQUIRED field of Booking__c here
+        // e.g. Name = 'Test Booking'
+        // e.g. Start_Date__c = Date.today(),
+        // e.g. End_Date__c = Date.today().addDays(1)
+      insert testBooking;
+    }
+    return testBooking;
+  }
+
   private static Booking_Equipment__c createBookingEquipment(
     Id equipmentId,
     String status
   ) {
     Booking_Equipment__c be = new Booking_Equipment__c(
+      Booking__c = getBooking().Id,
       Equipment__c = equipmentId,
       Status__c = status
-      // TODO: add required fields here (e.g. Booking__c = parentBooking.Id)
     );
     insert be;
     return be;
@@ -368,9 +383,9 @@ private class EquipmentAllocationHandlerTest {
     for (Equipment__c eq : equipmentList) {
       beList.add(
         new Booking_Equipment__c(
+          Booking__c = getBooking().Id,
           Equipment__c = eq.Id,
           Status__c = 'Approved'
-          // TODO: add required fields here (e.g. Booking__c)
         )
       );
     }
