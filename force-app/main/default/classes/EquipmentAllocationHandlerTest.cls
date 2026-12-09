@@ -27,11 +27,7 @@ private class EquipmentAllocationHandlerTest {
 
   private static Booking__c getBooking() {
     if (testBooking == null) {
-      testBooking = new Booking__c();
-        // TODO: add every REQUIRED field of Booking__c here
-        // e.g. Name = 'Test Booking'
-        // e.g. Start_Date__c = Date.today(),
-        // e.g. End_Date__c = Date.today().addDays(1)
+      testBooking = new Booking__c(Name = 'Test Booking');
       insert testBooking;
     }
     return testBooking;
@@ -249,8 +245,7 @@ private class EquipmentAllocationHandlerTest {
   @isTest
   static void testReservedReleasedToAvailable() {
     Equipment__c eq = createEquipment('Laptop Release Reserved', 'Reserved');
-    // Use any Booking Equipment status that is NOT Approved/Assigned/In Use/Damaged.
-    // Change 'Returned' to a valid value from your Booking_Equipment__c Status picklist.
+    // 'Returned' is a valid Booking_Equipment__c status that is not an active allocation.
     Booking_Equipment__c be = createBookingEquipment(eq.Id, 'Returned');
 
     Test.startTest();
@@ -371,7 +366,7 @@ private class EquipmentAllocationHandlerTest {
       equipmentList.add(
         new Equipment__c(
           Name = 'Bulk Equipment ' + i,
-          Category__c = 'Monitor',
+          Category__c = 'Laptop',
           Condition__c = 'Good',
           Status__c = 'Available'
         )
