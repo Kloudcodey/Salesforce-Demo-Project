@@ -105,10 +105,6 @@ public with sharing class EquipmentAllocationHandler {
 
       // Preserve other statuses such as
       // Under Maintenance, Damaged and Retired
-      // Under Maintenance, Damaged and Retired
-      // Under Maintenance, Damaged and Retired
-      // Under Maintenance, Damaged and Retired
-      // Under Maintenance, Damaged and Retired
 
       if (newStatus != equipment.Status__c) {
         equipment.Status__c = newStatus;
