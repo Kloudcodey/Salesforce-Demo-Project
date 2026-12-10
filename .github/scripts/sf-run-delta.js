@@ -40,9 +40,22 @@ function parseArgs(argv) {
   return opts;
 }
 
+function buildWinSfCommand(args) {
+  const quoteArg = (a) => (/\s|"/.test(a) ? `"${String(a).replace(/"/g, '\\"')}"` : a);
+  return `"sf ${args.map(quoteArg).join(" ")}"`;
+}
+
 function runSfSync(args, options = {}) {
+  if (process.platform === "win32") {
+    const comspec = process.env.ComSpec || "cmd.exe";
+    return spawnSync(comspec, ["/d", "/s", "/c", buildWinSfCommand(args)], {
+      encoding: "utf8",
+      windowsHide: true,
+      windowsVerbatimArguments: true,
+      ...options
+    });
+  }
   return spawnSync("sf", args, {
-    shell: process.platform === "win32",
     encoding: "utf8",
     ...options
   });
@@ -50,10 +63,19 @@ function runSfSync(args, options = {}) {
 
 function runSfStreaming(args) {
   return new Promise((resolve) => {
-    const child = spawn("sf", args, {
-      shell: process.platform === "win32",
-      stdio: ["inherit", "pipe", "pipe"]
-    });
+    const child =
+      process.platform === "win32"
+        ? spawn(
+            process.env.ComSpec || "cmd.exe",
+            ["/d", "/s", "/c", buildWinSfCommand(args)],
+            {
+              stdio: ["inherit", "pipe", "pipe"],
+              windowsVerbatimArguments: true
+            }
+          )
+        : spawn("sf", args, {
+            stdio: ["inherit", "pipe", "pipe"]
+          });
 
     let output = "";
     child.stdout.on("data", (chunk) => {
@@ -302,7 +324,16 @@ function buildDeltaCommandArgs(
   if (apexTestArgs) {
     args.push(...apexTestArgs);
   } else if (!isDeploy) {
-    args.push("--test-level", "NoTestRun");
+    // `sf project deploy validate` does not support `--test-level NoTestRun`.
+    const allTests = Array.isArray(testClasses) ? testClasses : [];
+    if (allTests.length > 0) {
+      args.push("--test-level", "RunSpecifiedTests");
+      for (const cls of allTests) {
+        args.push("--tests", cls);
+      }
+    } else {
+      args.push("--test-level", "RunLocalTests");
+    }
   }
 
   args.push("--target-org", opts.org, "--wait", opts.wait, "--verbose");
@@ -409,12 +440,12 @@ async function main() {
     const { status, output } = await runSfStreaming(sfArgs);
 
     const deployId = extractDeployId(output);
-    const hasApexTests = sourceDirs.some(isApexSourcePath);
+    const includeCoverage = !isDeploy;
     const covDir = path.join(workRoot, "cov-report");
     const report = fetchDeployReport(
       deployId,
       opts,
-      !isDeploy && hasApexTests,
+      includeCoverage,
       covDir
     );
 
