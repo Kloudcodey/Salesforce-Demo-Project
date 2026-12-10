@@ -1,9 +1,17 @@
-<?xml version="1.0" encoding="UTF-8" ?>
+<?xml version="1.0" encoding="UTF-8"?>
 <ListView xmlns="http://soap.sforce.com/2006/04/metadata">
     <fullName>All</fullName>
     <columns>NAME</columns>
     <columns>Student__c</columns>
     <columns>Course__c</columns>
+    <columns>Status__c</columns>
+    <columns>Enrollment_Date__c</columns>
+    <columns>Enrollment_Fee__c</columns>
+    <columns>Enrollment_Type__c</columns>
+    <columns>Payment_Status__c</columns>
+    <columns>Progress__c</columns>
+    <columns>Expected_Completion_Date__c</columns>
+    <columns>Actual_Completion_Date__c</columns>
     <filterScope>Everything</filterScope>
     <label>All</label>
 </ListView>
