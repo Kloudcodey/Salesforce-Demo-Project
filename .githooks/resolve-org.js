@@ -176,16 +176,23 @@ function loadLocalOrgs(stateDirs, aliasesByUsername) {
       }
 
       const username = data.username.trim();
+      const instanceUrl = String(data.instanceUrl || '');
+      const loginUrl = String(data.loginUrl || '');
+      const inferredSandbox =
+        typeof data.isSandbox === 'boolean'
+          ? data.isSandbox
+          : /\.sandbox\.my\.salesforce\.com/i.test(instanceUrl) ||
+            /test\.salesforce\.com/i.test(loginUrl);
       const key = username.toLowerCase();
       const record = {
         username,
         orgId: String(data.orgId || ''),
-        isSandbox: Boolean(data.isSandbox),
+        isSandbox: inferredSandbox,
         isScratch: Boolean(data.isScratch),
         isDevHub: Boolean(data.isDevHub),
         orgEdition: String(data.orgEdition || ''),
-        instanceUrl: String(data.instanceUrl || ''),
-        loginUrl: String(data.loginUrl || ''),
+        instanceUrl,
+        loginUrl,
         name: String(data.name || ''),
         hasRefreshToken: Boolean(data.refreshToken),
         hasClientId: Boolean(data.clientId),
@@ -422,12 +429,69 @@ function resolveCounterpartOrg(targetEnv, repoRoot, orgs, aliasToUsername) {
   return null;
 }
 
+const GENERIC_REPO_WORDS = new Set([
+  'salesforce',
+  'sfdx',
+  'demo',
+  'project',
+  'template',
+  'universal',
+  'org',
+  'orgs',
+  'prod',
+  'production',
+  'sandbox',
+  'sbx',
+  'crm',
+  'app',
+  'repo',
+  'devops',
+  'main'
+]);
+
+function getRepoKeywords(repoRoot) {
+  const tokens = new Set();
+  const collect = (text) => {
+    for (const part of String(text || '').toLowerCase().split(/[^a-z0-9]+/)) {
+      if (part.length >= 3 && !GENERIC_REPO_WORDS.has(part)) {
+        tokens.add(part);
+      }
+    }
+  };
+  collect(path.basename(repoRoot));
+  const remoteRes = spawnSync('git', ['remote', 'get-url', 'origin'], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+    windowsHide: true
+  });
+  if (remoteRes.status === 0 && remoteRes.stdout) {
+    const cleanUrl = remoteRes.stdout.trim().replace(/\.git$/i, '');
+    const slug = cleanUrl.split(/[/:]/).pop() || '';
+    collect(slug);
+  }
+  return Array.from(tokens);
+}
+
+function getRepoAffinityScore(org, repoKeywords) {
+  if (!repoKeywords || repoKeywords.length === 0) return 0;
+  const haystack = [
+    ...org.aliases,
+    org.name,
+    extractDomainRoot(org.instanceUrl),
+    org.username
+  ]
+    .join(' ')
+    .toLowerCase();
+  return repoKeywords.some((kw) => haystack.includes(kw)) ? 80 : 0;
+}
+
 function autoSelectOrg(targetEnv, repoRoot, orgs, aliasToUsername) {
   if (orgs.length === 0) return null;
 
   const currentRepoOrg = getCurrentRepoOrgName(repoRoot);
   const currentMatch = findOrgMatch(currentRepoOrg, orgs, aliasToUsername);
   const counterpart = resolveCounterpartOrg(targetEnv, repoRoot, orgs, aliasToUsername);
+  const repoKeywords = getRepoKeywords(repoRoot);
 
   const realSandboxes = orgs.filter((o) => o.isSandbox && !o.isScratch);
   const realNonSandboxes = orgs.filter((o) => !o.isSandbox && !o.isScratch);
@@ -490,6 +554,7 @@ function autoSelectOrg(targetEnv, repoRoot, orgs, aliasToUsername) {
     if (currentMatch && currentMatch.org.username.toLowerCase() === org.username.toLowerCase()) {
       score += 40;
     }
+    score += getRepoAffinityScore(org, repoKeywords);
     if (org.isDefaultUsername) score += 25;
     if (maxTs > 0 && org.lastRetrievedMs > 0) {
       score += Math.round((org.lastRetrievedMs / maxTs) * 15);

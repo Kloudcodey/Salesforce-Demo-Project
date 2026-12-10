@@ -205,9 +205,9 @@ fi
 
 echo "Git: Warning - no authenticated $ENV_NAME org found for branch '$BRANCH'." >&2
 if [ "$ENV_NAME" = "sandbox" ]; then
-  echo "Authenticate your Sandbox org with: sf org login web --instance-url https://test.salesforce.com --alias DemoSandbox" >&2
+  echo "Authorize your Sandbox org in VS Code ('SFDX: Authorize an Org' -> Sandbox) or run: sf org login web --instance-url https://test.salesforce.com" >&2
 else
-  echo "Authenticate your Production org with: sf org login web --alias DemoProduction" >&2
+  echo "Authorize your Production org in VS Code ('SFDX: Authorize an Org' -> Production) or run: sf org login web" >&2
 fi
 echo "Or map your specific org on this laptop: git config $GIT_KEY <your-org-alias-or-username>" >&2
 exit 0
