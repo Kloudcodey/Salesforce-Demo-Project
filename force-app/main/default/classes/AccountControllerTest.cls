@@ -1,23 +1,23 @@
 @isTest
 public class AccountControllerTest {
+  @isTest
+  static void testGetAccounts() {
+    // Create test Account
+    Account acc = new Account(Name = 'Test Account');
 
-    @isTest
-    static void testGetAccounts() {
+    insert acc;
 
-        // Create test Account
-        Account acc = new Account(
-            Name = 'Test Account'
-        );
+    // Execute Apex method
+    Test.startTest();
 
-        insert acc;
+    List<Account> result = AccountController.getAccounts();
 
-        // Execute Apex method
-        Test.startTest();
-
-        List<Account> result =
-            AccountController.getAccounts();
-
-        Test.stopTest();
-
-    }
+    Test.stopTest();
+  }
 }
+//
+//
+//
+//
+//
+// awfwf
