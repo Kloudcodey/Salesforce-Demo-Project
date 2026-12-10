@@ -2,6 +2,20 @@
 
 **Technical Excellence Programme — Initiative 2: Engineering Process Improvement**
 
+## How To Setup This Template Repositiry
+
+1. Click **Use this template** on GitHub and create the team's repository.
+2. Add the repository secret `SF_PROD_AUTH_URL` in **GitHub Settings → Secrets and variables → Actions** (generated with `sf org auth show-sfdx-auth-url --target-org <prod-org> --no-prompt --json`).
+3. Each developer clones the repo, runs `npm install` (or `git config core.hooksPath .githooks`), and authorizes their Sandbox & Production orgs in VS Code (`SFDX: Authorize an Org`). Switching branches automatically selects the matching org.
+4. **Pinning a specific Production & Sandbox org (recommended for multi-org laptops):** Run these two commands once inside that repository clone (stored locally in `.git/config`, never pushed to GitHub):
+
+   ```sh
+   git config sf.prod-org <your-prod-alias-or-username>
+   git config sf.sandbox-org <your-sandbox-alias-or-username>
+   ```
+
+---
+
 This guide explains how **DemoProject** (GitHub repository `Salesforce-Demo-Project`) moves Salesforce code and metadata changes from a developer's VS Code workstation to a **Salesforce Sandbox** and to **Salesforce Production**. It is intended for Salesforce administrators and developers.
 
 > **Scope Note:** The repository has six branches: `main`, `develop`, `feature`, `bugfix`, `hotfix`, `release`. The `main` branch is for **Production**; all other branches are for **Sandbox**. Everything documented here reflects the project configuration (`.github/`, `.githooks/`, `.husky/`, and `.vscode/`).
