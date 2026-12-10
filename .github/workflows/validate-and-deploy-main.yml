@@ -152,7 +152,7 @@ jobs:
           trap 'rm -f "$AUTH_FILE"' EXIT
           umask 077
           printf '%s' "$CLEAN_AUTH_URL" > "$AUTH_FILE"
-          LOGIN_JSON="$(sf org login sfdx-url --sfdx-url-file "$AUTH_FILE" --alias DemoProduction --set-default --json)"
+          LOGIN_JSON="$(sf org login sfdx-url --sfdx-url-file "$AUTH_FILE" --alias ProductionOrg --set-default --json)"
           SF_PROD_USERNAME="$(printf '%s' "$LOGIN_JSON" | jq -r '.result.username // empty')"
           if [[ -z "$SF_PROD_USERNAME" ]]; then
             echo "::error::Could not read the Production org username from 'sf org login sfdx-url' output."
@@ -170,7 +170,7 @@ jobs:
           node .github/scripts/sf-run-delta.js \
             --mode validate \
             --plan "${RUNNER_TEMP}/delta-plan.json" \
-            --org DemoProduction \
+            --org "$SF_PROD_USERNAME" \
             --wait 30 \
             --report-out "$REPORT_FILE"
           SF_EXIT=$?
@@ -232,7 +232,7 @@ jobs:
           trap 'rm -f "$AUTH_FILE"' EXIT
           umask 077
           printf '%s' "$CLEAN_AUTH_URL" > "$AUTH_FILE"
-          LOGIN_JSON="$(sf org login sfdx-url --sfdx-url-file "$AUTH_FILE" --alias DemoProduction --set-default --json)"
+          LOGIN_JSON="$(sf org login sfdx-url --sfdx-url-file "$AUTH_FILE" --alias ProductionOrg --set-default --json)"
           SF_PROD_USERNAME="$(printf '%s' "$LOGIN_JSON" | jq -r '.result.username // empty')"
           if [[ -z "$SF_PROD_USERNAME" ]]; then
             echo "::error::Could not read the Production org username from 'sf org login sfdx-url' output."
@@ -255,7 +255,7 @@ jobs:
           node .github/scripts/sf-run-delta.js \
             --mode deploy \
             --plan "$PLAN_FILE" \
-            --org DemoProduction \
+            --org "$SF_PROD_USERNAME" \
             --wait 30 \
             --report-out "$REPORT_FILE"
           DEPLOY_EXIT=$?

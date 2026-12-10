@@ -14,7 +14,7 @@ function parseArgs(argv) {
     mode: "validate",
     plan: "",
     reportOut: "",
-    org: process.env.SF_PROD_USERNAME || "DemoProduction",
+    org: process.env.SF_PROD_USERNAME || "",
     wait: "30",
     dryRun: false
   };
@@ -189,10 +189,7 @@ function isApexSourcePath(relPath) {
   const normalized = String(relPath || "")
     .replace(/\\/g, "/")
     .toLowerCase();
-  return (
-    normalized.startsWith("force-app/main/default/classes/") ||
-    normalized.startsWith("force-app/main/default/triggers/")
-  );
+  return /(?:^|\/)(?:classes|triggers)\/[^/]+$/i.test(normalized);
 }
 
 function findMatchingTestClass(name, testNames) {
