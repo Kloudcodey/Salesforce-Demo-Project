@@ -29,7 +29,8 @@ function parseArgs(argv) {
     override: '',
     branch: '',
     apply: false,
-    json: false
+    json: false,
+    porcelain: false
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -45,6 +46,8 @@ function parseArgs(argv) {
       opts.apply = true;
     } else if (arg === '--json') {
       opts.json = true;
+    } else if (arg === '--porcelain') {
+      opts.porcelain = true;
     }
   }
   return opts;
@@ -602,6 +605,18 @@ function main() {
   if (res.ok && opts.apply && res.fromLocalStore) {
     applyLocalTargetOrg(path.resolve(opts.repo || process.cwd()), res.target);
     res.applied = true;
+  }
+
+  if (opts.porcelain) {
+    const status = res.ok
+      ? res.applied
+        ? 'APPLIED'
+        : 'FOUND'
+      : res.reason === 'override_not_found'
+        ? 'OVERRIDE_MISSING'
+        : 'NOT_FOUND';
+    process.stdout.write(`${[status, res.target || '', res.source || ''].join('\t')}\n`);
+    return;
   }
 
   if (opts.json) {

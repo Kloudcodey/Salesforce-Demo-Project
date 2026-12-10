@@ -11,7 +11,8 @@ if [ "$BRANCH" = "HEAD" ]; then
   exit 0
 fi
 
-case "$BRANCH" in
+BRANCH_LOWER=$(printf '%s' "$BRANCH" | tr '[:upper:]' '[:lower:]')
+case "$BRANCH_LOWER" in
   main)
     ENV_NAME="production"
     ENV_VAR="SF_PROD_ORG"
@@ -148,19 +149,11 @@ fi
 # Primary path: fast cross-platform resolution across any authenticated org on this laptop/system
 RESOLVE_SCRIPT="$REPO_ROOT/.githooks/resolve-org.js"
 if command -v node >/dev/null 2>&1 && [ -f "$RESOLVE_SCRIPT" ]; then
-  RESOLVED_LINE=$(node -e '
-    const { spawnSync } = require("node:child_process");
-    const args = [process.argv[1], "--env", process.argv[2], "--repo", process.argv[3], "--branch", process.argv[4], "--apply", "--json"];
-    if (process.argv[5]) args.push("--override", process.argv[5]);
-    const res = spawnSync(process.execPath, args, { encoding: "utf8" });
-    if (res.stdout) {
-      try {
-        const data = JSON.parse(res.stdout.trim());
-        const status = data.ok ? (data.applied ? "APPLIED" : "FOUND") : (data.reason === "override_not_found" ? "OVERRIDE_MISSING" : "NOT_FOUND");
-        process.stdout.write([status, data.target || "", data.source || ""].join("\t"));
-      } catch {}
-    }
-  ' "$RESOLVE_SCRIPT" "$ENV_NAME" "$REPO_ROOT" "$BRANCH" "$OVERRIDE_ORG" 2>/dev/null) || true
+  if [ -n "$OVERRIDE_ORG" ]; then
+    RESOLVED_LINE=$(node "$RESOLVE_SCRIPT" --env "$ENV_NAME" --repo "$REPO_ROOT" --branch "$BRANCH" --override "$OVERRIDE_ORG" --apply --porcelain 2>/dev/null) || true
+  else
+    RESOLVED_LINE=$(node "$RESOLVE_SCRIPT" --env "$ENV_NAME" --repo "$REPO_ROOT" --branch "$BRANCH" --apply --porcelain 2>/dev/null) || true
+  fi
 
   STATUS=$(printf '%s' "$RESOLVED_LINE" | awk -F '\t' '{print $1}')
   TARGET_ORG=$(printf '%s' "$RESOLVED_LINE" | awk -F '\t' '{print $2}')
