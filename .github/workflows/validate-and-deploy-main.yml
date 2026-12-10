@@ -2,9 +2,26 @@ name: Validate and Deploy to Production
 
 on:
   push:
-    # Triggers automatically on PR merges into main and direct pushes to main
+    # Triggers automatically on PR merges/pushes to main only when non-doc/hook/tooling files change
     branches:
       - main
+    paths-ignore:
+      - "*.md"
+      - "**/*.md"
+      - ".githooks/**"
+      - ".husky/**"
+      - ".vscode/**"
+      - "scripts/**"
+      - "config/**"
+      - ".prettierrc"
+      - ".prettierignore"
+      - "eslint.config.js"
+      - "jest.config.js"
+      - ".github/PULL_REQUEST_TEMPLATE/**"
+      - ".github/pull_request_template.md"
+      - ".github/workflows/auto-pr-template.yml"
+      - ".github/workflows/pr-branch-checklist.yml"
+      - ".github/workflows/Sync-Branches-with-Main.yml"
   workflow_dispatch:
     inputs:
       mode:
@@ -63,11 +80,23 @@ jobs:
         run: |
           set -euo pipefail
           BASE_REF="${EVENT_BEFORE:-${INPUT_BASE:-HEAD~1}}"
+          PLAN_FILE="${RUNNER_TEMP}/delta-plan.json"
 
-          # If rapid pushes caused GitHub concurrency to cancel an intermediate queued run,
-          # or if the prior push run failed before deploying, diff from the most recent
-          # completed successful push run so no un-deployed changes are lost.
-          if [[ "${{ github.event_name }}" == "push" && -n "${EVENT_BEFORE:-}" && -n "${GITHUB_TOKEN:-}" ]]; then
+          # First check whether this push itself touched deployable Salesforce metadata.
+          node .github/scripts/sf-delta.js \
+            --base "$BASE_REF" \
+            --head HEAD \
+            --out "$PLAN_FILE"
+
+          THIS_PUSH_HAS_CHANGES=$(node -e '
+            const fs = require("node:fs");
+            const p = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            process.stdout.write(String(Boolean(p && p.hasSalesforceChanges)));
+          ' "$PLAN_FILE")
+
+          # If this push actually changed Salesforce metadata and a prior run failed/was cancelled,
+          # expand the delta base back to the last completed successful push run so no changes are lost.
+          if [[ "${{ github.event_name }}" == "push" && "$THIS_PUSH_HAS_CHANGES" == "true" && -n "${EVENT_BEFORE:-}" && -n "${GITHUB_TOKEN:-}" ]]; then
             RECOVERED_BASE=$(node -e '
               const { execFileSync } = require("node:child_process");
               async function run() {
@@ -106,7 +135,7 @@ jobs:
           node .github/scripts/sf-delta.js \
             --base "$BASE_REF" \
             --head HEAD \
-            --out "${RUNNER_TEMP}/delta-plan.json" \
+            --out "$PLAN_FILE" \
             --summary
 
       - name: Install Salesforce CLI
