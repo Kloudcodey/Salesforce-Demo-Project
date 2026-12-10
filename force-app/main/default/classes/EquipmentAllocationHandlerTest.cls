@@ -101,17 +101,21 @@ private class EquipmentAllocationHandlerTest {
     }
 
     @isTest
-    static void testRequestWithUnknownId() {
-        Equipment__c eq = createEquipment('Laptop Unknown Id', 'Available');
-        Booking_Equipment__c be = createBookingEquipment(eq.Id, 'Approved');
-        delete be;
+static void testRequestWithUnknownId() {
+    Equipment__c eq = createEquipment('Laptop Unknown Id', 'Available');
+    // 'Returned' does not trigger any allocation automation on insert
+    Booking_Equipment__c be = createBookingEquipment(eq.Id, 'Returned');
+    delete be;
 
-        Test.startTest();
-        EquipmentAllocationHandler.updateEquipmentStatus(buildRequests(new List<Id>{ be.Id }));
-        Test.stopTest();
+    // Capture status right before calling the handler
+    String statusBefore = getEquipmentStatus(eq.Id);
 
-        System.assertEquals('Available', getEquipmentStatus(eq.Id), 'Status must not change for a deleted record');
-    }
+    Test.startTest();
+    EquipmentAllocationHandler.updateEquipmentStatus(buildRequests(new List<Id>{ be.Id }));
+    Test.stopTest();
+
+    System.assertEquals(statusBefore, getEquipmentStatus(eq.Id), 'Status must not change for a deleted record');
+}
 
     // ------------------------------------------------------------------
     // RESERVED / IN USE
