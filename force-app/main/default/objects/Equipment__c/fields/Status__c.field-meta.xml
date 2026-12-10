@@ -16,9 +16,24 @@
                 <label>Available</label>
             </value>
             <value>
+                <fullName>Reserved</fullName>
+                <default>false</default>
+                <label>Reserved</label>
+            </value>
+            <value>
+                <fullName>In Use</fullName>
+                <default>false</default>
+                <label>In Use</label>
+            </value>
+            <value>
                 <fullName>Under Maintenance</fullName>
                 <default>false</default>
                 <label>Under Maintenance</label>
+            </value>
+            <value>
+                <fullName>Damaged</fullName>
+                <default>false</default>
+                <label>Damaged</label>
             </value>
             <value>
                 <fullName>Retired</fullName>
