@@ -4,7 +4,48 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 
-const SOURCE_PREFIX = "force-app/main/default/";
+function getSourcePrefixes() {
+  const prefixes = [];
+  try {
+    if (fs.existsSync("sfdx-project.json")) {
+      const proj = JSON.parse(fs.readFileSync("sfdx-project.json", "utf8"));
+      const dirs = Array.isArray(proj.packageDirectories)
+        ? proj.packageDirectories
+        : [];
+      for (const pkg of dirs) {
+        if (!pkg || typeof pkg.path !== "string" || !pkg.path.trim()) continue;
+        const clean = pkg.path
+          .trim()
+          .replace(/\\/g, "/")
+          .replace(/^\.\//, "")
+          .replace(/\/+$/, "");
+        if (!clean) continue;
+        const mainDefault = `${clean}/main/default`;
+        const chosen = fs.existsSync(mainDefault) ? `${mainDefault}/` : `${clean}/`;
+        if (!prefixes.includes(chosen)) {
+          prefixes.push(chosen);
+        }
+      }
+    }
+  } catch {
+    // Fall back to default force-app/main/default/
+  }
+  return prefixes.length > 0 ? prefixes : ["force-app/main/default/"];
+}
+
+const SOURCE_PREFIXES = getSourcePrefixes();
+const SOURCE_PREFIX = SOURCE_PREFIXES[0];
+
+function stripSourcePrefix(relPath) {
+  const normalized = String(relPath || "").replace(/\\/g, "/");
+  for (const prefix of SOURCE_PREFIXES) {
+    if (normalized.startsWith(prefix)) {
+      return { prefix, sub: normalized.slice(prefix.length) };
+    }
+  }
+  return { prefix: "", sub: normalized };
+}
+
 const BUNDLE_FOLDERS = new Set([
   "lwc",
   "aura",
@@ -116,53 +157,53 @@ function loadForceIgnoreMatchers(filePath = ".forceignore") {
 
     return (relPath) => {
       const normalized = relPath.replace(/\\/g, "/");
-      const relFromDefault = normalized.startsWith(SOURCE_PREFIX)
-        ? normalized.slice(SOURCE_PREFIX.length)
-        : normalized;
+      const { sub: relFromDefault } = stripSourcePrefix(normalized);
       return re.test(normalized) || re.test(relFromDefault);
     };
   });
 }
 
 /**
- * Find all @isTest class names inside force-app/main/default/classes.
+ * Find all @isTest class names across configured package directories.
  * @returns {string[]}
  */
 function findRepoTestClasses() {
-  const classesDir = path.join("force-app", "main", "default", "classes");
-  if (!fs.existsSync(classesDir)) {
-    return [];
-  }
-  const tests = [];
-  for (const entry of fs.readdirSync(classesDir, { withFileTypes: true })) {
-    if (!entry.isFile() || !entry.name.endsWith(".cls")) {
+  const tests = new Set();
+  for (const prefix of SOURCE_PREFIXES) {
+    const classesDir = path.join(prefix, "classes");
+    if (!fs.existsSync(classesDir)) {
       continue;
     }
-    const content = fs.readFileSync(path.join(classesDir, entry.name), "utf8");
-    if (/@isTest\b/i.test(content)) {
-      tests.push(entry.name.slice(0, -4));
+    for (const entry of fs.readdirSync(classesDir, { withFileTypes: true })) {
+      if (!entry.isFile() || !entry.name.endsWith(".cls")) {
+        continue;
+      }
+      const content = fs.readFileSync(path.join(classesDir, entry.name), "utf8");
+      if (/@isTest\b/i.test(content)) {
+        tests.add(entry.name.slice(0, -4));
+      }
     }
   }
-  return tests.sort();
+  return Array.from(tests).sort();
 }
 
 /**
- * Resolve a changed file under force-app/main/default/ to its deployable bundle or file path.
+ * Resolve a changed file under a configured package directory to its deployable bundle or file path.
  * @param {string} repoRelPath
  * @returns {string}
  */
 function resolveDeployTarget(repoRelPath) {
   const normalized = repoRelPath.replace(/\\/g, "/");
-  const sub = normalized.slice(SOURCE_PREFIX.length);
+  const { prefix, sub } = stripSourcePrefix(normalized);
   const parts = sub.split("/");
   const folder = parts[0];
 
   if (BUNDLE_FOLDERS.has(folder) && parts.length >= 2) {
-    return `${SOURCE_PREFIX}${folder}/${parts[1]}`;
+    return `${prefix}${folder}/${parts[1]}`;
   }
 
   if (folder === "staticresources" && parts.length >= 3) {
-    return `${SOURCE_PREFIX}staticresources/${parts[1]}`;
+    return `${prefix}staticresources/${parts[1]}`;
   }
 
   if (normalized.endsWith("-meta.xml")) {
@@ -176,16 +217,14 @@ function resolveDeployTarget(repoRelPath) {
 }
 
 /**
- * Convert a deployable path under force-app/main/default/ to a `<folder>:<name>`
+ * Convert a deployable path under a package directory to a `<folder>:<name>`
  * target spec understood by `sf validate` and `sf deploy`.
  * @param {string} targetPath
  * @returns {string}
  */
 function toTargetSpec(targetPath) {
   const normalized = targetPath.replace(/\\/g, "/");
-  const sub = normalized.startsWith(SOURCE_PREFIX)
-    ? normalized.slice(SOURCE_PREFIX.length)
-    : normalized;
+  const { sub } = stripSourcePrefix(normalized);
   const slashIdx = sub.indexOf("/");
   if (slashIdx <= 0) {
     return sub;
@@ -255,10 +294,7 @@ const OTHERS_FOLDER_ORDER = [
  * @returns {{ stage: number, folder: string }}
  */
 function classifyStage(targetPath) {
-  const normalized = targetPath.replace(/\\/g, "/");
-  const sub = normalized.startsWith(SOURCE_PREFIX)
-    ? normalized.slice(SOURCE_PREFIX.length)
-    : normalized;
+  const { sub } = stripSourcePrefix(targetPath);
   const folder = (sub.split("/")[0] || "").toLowerCase();
 
   if (folder === "objects") return { stage: 1, folder };
@@ -303,8 +339,8 @@ function buildStages(sourceDirs) {
   // Stage 1: standard objects before custom (*__*), .object-meta.xml before sub-metadata
   const stage1 = buckets.get(1).items;
   stage1.sort((a, b) => {
-    const aObj = a.sourceDir.slice(SOURCE_PREFIX.length).split("/")[1] || "";
-    const bObj = b.sourceDir.slice(SOURCE_PREFIX.length).split("/")[1] || "";
+    const aObj = stripSourcePrefix(a.sourceDir).sub.split("/")[1] || "";
+    const bObj = stripSourcePrefix(b.sourceDir).sub.split("/")[1] || "";
     const aCustom = aObj.includes("__") ? 1 : 0;
     const bCustom = bObj.includes("__") ? 1 : 0;
     if (aCustom !== bCustom) return aCustom - bCustom;
@@ -345,7 +381,7 @@ function buildStages(sourceDirs) {
  */
 function getChangedEntries(baseSha, headSha) {
   if (!baseSha) {
-    const lsRes = runGit(["ls-files", "-z", "--", SOURCE_PREFIX]);
+    const lsRes = runGit(["ls-files", "-z", "--", ...SOURCE_PREFIXES]);
     if (lsRes.status !== 0) {
       throw new Error(`git ls-files failed: ${lsRes.stderr}`);
     }
@@ -363,7 +399,7 @@ function getChangedEntries(baseSha, headSha) {
     baseSha,
     headSha,
     "--",
-    SOURCE_PREFIX
+    ...SOURCE_PREFIXES
   ]);
   if (diffRes.status !== 0) {
     throw new Error(`git diff failed: ${diffRes.stderr}`);
@@ -469,7 +505,7 @@ function main() {
   }
   if (!plan.hasSalesforceChanges) {
     console.log(
-      "No deployable Salesforce metadata changes under force-app/main/default/ in this merge."
+      `No deployable Salesforce metadata changes under ${SOURCE_PREFIXES.join(", ")} in this merge.`
     );
   }
 
@@ -498,7 +534,7 @@ function main() {
     if (!plan.hasSalesforceChanges) {
       lines.push(
         "",
-        "> No deployable Salesforce metadata changes under `force-app/main/default/` in this merge. Skipping org validation and deployment."
+        `> No deployable Salesforce metadata changes under \`${SOURCE_PREFIXES.join("`, `")}\` in this merge. Skipping org validation and deployment.`
       );
     }
     appendSummary(lines.join("\n"));
