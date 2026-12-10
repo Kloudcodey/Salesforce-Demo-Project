@@ -788,7 +788,7 @@ function renderSalesforceDetails(repoRoot, ghExe, ghAuthed, repoSlug, jobs) {
   return { rendered: true, noChanges: false };
 }
 
-async function watchMode(repoRoot, targetSha) {
+async function watchMode(repoRoot, targetSha, allowLatestFallback = true) {
   const commitMsg = runCmd(
     "git",
     ["log", "-1", "--pretty=%h %s", targetSha || "HEAD"],
@@ -838,9 +838,15 @@ async function watchMode(repoRoot, targetSha) {
     }
   }
 
-  const initialRun = matchedRun || latestRun;
+  const initialRun = matchedRun || (allowLatestFallback ? latestRun : null);
   if (!initialRun) {
-    console.log(`\nNo "${WORKFLOW_NAME}" run found yet for ${repoSlug}.`);
+    if (targetSha && !allowLatestFallback) {
+      console.log(
+        `\nNo "${WORKFLOW_NAME}" run was triggered for commit ${targetSha.slice(0, 7)}.`
+      );
+    } else {
+      console.log(`\nNo "${WORKFLOW_NAME}" run found yet for ${repoSlug}.`);
+    }
     console.log(
       `Check: https://github.com/${repoSlug}/actions/workflows/${WORKFLOW_FILE}`
     );
@@ -990,6 +996,38 @@ async function watchMode(repoRoot, targetSha) {
   process.exitCode = currentRun.conclusion === "success" ? 0 : 1;
 }
 
+function hasPulledSalesforceChanges(repoRoot, origSha, headSha) {
+  const deltaScript = path.join(repoRoot, ".github", "scripts", "sf-delta.js");
+  if (!origSha || !fs.existsSync(deltaScript)) {
+    return true;
+  }
+  const os = require("node:os");
+  const tmpPlan = path.join(
+    os.tmpdir(),
+    `sf-pull-delta-${process.pid}-${Date.now()}.json`
+  );
+  try {
+    const res = runCmd(
+      process.execPath,
+      [deltaScript, "--base", origSha, "--head", headSha, "--out", tmpPlan],
+      { cwd: repoRoot }
+    );
+    if (res.status !== 0 || !fs.existsSync(tmpPlan)) {
+      return true;
+    }
+    const plan = JSON.parse(fs.readFileSync(tmpPlan, "utf8"));
+    return Boolean(plan && plan.hasSalesforceChanges);
+  } catch {
+    return true;
+  } finally {
+    try {
+      fs.rmSync(tmpPlan, { force: true });
+    } catch {
+      // Ignore cleanup errors.
+    }
+  }
+}
+
 async function launcherMode() {
   if (process.env.CI === "true" || process.env.GITHUB_ACTIONS === "true") {
     return;
@@ -1023,6 +1061,14 @@ async function launcherMode() {
     { cwd: repoRoot }
   );
   if (origRes.status === 0 && origRes.stdout === headSha) {
+    return;
+  }
+
+  if (
+    origRes.status === 0 &&
+    origRes.stdout &&
+    !hasPulledSalesforceChanges(repoRoot, origRes.stdout, headSha)
+  ) {
     return;
   }
 
@@ -1061,7 +1107,7 @@ async function launcherMode() {
     return;
   }
 
-  await watchMode(repoRoot, headSha);
+  await watchMode(repoRoot, headSha, false);
 }
 
 async function main() {
@@ -1071,14 +1117,14 @@ async function main() {
     const repoRoot =
       top.status === 0 && top.stdout ? top.stdout : process.cwd();
     const shaIdx = args.indexOf("--sha");
-    let targetSha =
-      shaIdx >= 0 && shaIdx + 1 < args.length ? args[shaIdx + 1] : "";
+    const hasExplicitSha = shaIdx >= 0 && shaIdx + 1 < args.length;
+    let targetSha = hasExplicitSha ? args[shaIdx + 1] : "";
     if (!targetSha) {
       targetSha = runCmd("git", ["rev-parse", "HEAD"], {
         cwd: repoRoot
       }).stdout;
     }
-    await watchMode(repoRoot, targetSha);
+    await watchMode(repoRoot, targetSha, !hasExplicitSha);
     return;
   }
 
