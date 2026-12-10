@@ -1,7 +1,7 @@
 name: PR Branch Checklist
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened]
 
 permissions:
@@ -9,6 +9,7 @@ permissions:
 
 jobs:
   add-checklist:
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - name: Append checklist by branch type
