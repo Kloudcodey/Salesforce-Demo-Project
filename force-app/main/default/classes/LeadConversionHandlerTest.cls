@@ -28,22 +28,22 @@ private class LeadConversionHandlerTest {
     }
 
     private static void convert(List<Lead> leads) {
-        LeadStatus cs = [SELECT MasterLabel FROM LeadStatus WHERE IsConverted = true LIMIT 1];
-        List<Database.LeadConvert> lcs = new List<Database.LeadConvert>();
-        for (Lead l : leads) {
-            Database.LeadConvert lc = new Database.LeadConvert();
-            lc.setLeadId(l.Id);
-            lc.setConvertedStatus(cs.MasterLabel);
-            lc.setDoNotCreateOpportunity(true); // handler creates the Opportunity
-            lcs.add(lc);
-        }
-        Test.startTest();
-        List<Database.LeadConvertResult> res = Database.convertLead(lcs);
-        Test.stopTest();
-        for (Database.LeadConvertResult r : res) {
-            //System.assert(r.isSuccess(), 'Lead conversion failed: ' + r.getErrors());
-        }
+    LeadStatus cs = [SELECT MasterLabel FROM LeadStatus WHERE IsConverted = true LIMIT 1];
+    List<Database.LeadConvert> lcs = new List<Database.LeadConvert>();
+    for (Lead l : leads) {
+        Database.LeadConvert lc = new Database.LeadConvert();
+        lc.setLeadId(l.Id);
+        lc.setConvertedStatus(cs.MasterLabel);
+        lc.setDoNotCreateOpportunity(true);
+        lcs.add(lc);
     }
+    Test.startTest();
+    List<Database.LeadConvertResult> res = Database.convertLead(lcs, false);
+    Test.stopTest();
+    for (Database.LeadConvertResult r : res) {
+        System.assert(r.isSuccess(), 'Lead conversion failed: ' + r.getErrors());
+    }
+}
 
     private static List<Opportunity> oppsFor(Set<Id> leadIds) {
         Set<String> ids = new Set<String>();
