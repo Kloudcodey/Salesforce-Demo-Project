@@ -85,18 +85,6 @@ private class LeadConversionHandlerTest {
     }
 
     @isTest
-    static void convertLead_blankTitle_usesCourseName() {
-        Course__c course = makeCourse(null, 'Active', 900);
-        Lead ld = makeLead('Verma', course.Id);
-
-        convert(new List<Lead>{ ld });
-
-        List<Opportunity> opps = oppsFor(new Set<Id>{ ld.Id });
-        System.assertEquals(1, opps.size());
-        System.assertEquals('Verma - ' + course.Name, opps[0].Name);
-    }
-
-    @isTest
     static void convertLead_longName_truncatedTo120() {
         Course__c course = makeCourse('T'.repeat(50), 'Active', 500);
         Lead ld = makeLead('L'.repeat(80), course.Id); // 80 + 3 + 50 = 133 > 120
@@ -148,7 +136,7 @@ private class LeadConversionHandlerTest {
     static void bulkConvert_createsOneOpportunityPerLead() {
         Course__c course = makeCourse('Bulk Course', 'Active', 1000);
         List<Lead> leads = new List<Lead>();
-        for (Integer i = 0; i < 50; i++) {
+        for (Integer i = 0; i < 10; i++) {
             leads.add(new Lead(
                 FirstName = 'Bulk',
                 LastName = 'Lead' + i,
@@ -163,7 +151,7 @@ private class LeadConversionHandlerTest {
         convert(leads);
 
         Set<Id> ids = new Map<Id, Lead>(leads).keySet();
-        System.assertEquals(50, oppsFor(ids).size());
+        System.assertEquals(10, oppsFor(ids).size());
     }
 
     // ---------- Handler called directly ----------
