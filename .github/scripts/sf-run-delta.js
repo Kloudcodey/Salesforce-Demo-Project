@@ -135,14 +135,20 @@ function buildDestructiveManifests(plan, workRoot) {
       "--output-dir",
       manifestDir
     ];
+    let addedSourceDir = false;
     for (const delPath of plan.deletedPaths) {
       const fullDelPath = path.join(baseTree, delPath);
       if (fs.existsSync(fullDelPath)) {
         genArgs.push("--source-dir", fullDelPath);
+        addedSourceDir = true;
       }
     }
 
-    const genRes = runSfSync(genArgs);
+    if (!addedSourceDir) {
+      return { manifestPath: null, destructivePath: null };
+    }
+
+    const genRes = runSfSync(genArgs, { cwd: baseTree });
     if (genRes.status !== 0) {
       throw new Error(
         `sf project generate manifest failed: ${genRes.stderr || genRes.stdout}`
@@ -364,7 +370,18 @@ function fetchDeployReport(deployId, opts, includeCoverage, covDir) {
     return null;
   }
   try {
-    const parsed = JSON.parse(res.stdout);
+    const raw = res.stdout.trim();
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      const start = raw.indexOf("{");
+      const end = raw.lastIndexOf("}");
+      if (start < 0 || end <= start) {
+        return null;
+      }
+      parsed = JSON.parse(raw.slice(start, end + 1));
+    }
     const covFile = path.join(covDir, "coverage", "coverage-summary.json");
     if (includeCoverage && fs.existsSync(covFile)) {
       parsed._coverageSummary = JSON.parse(fs.readFileSync(covFile, "utf8"));
@@ -417,6 +434,11 @@ async function main() {
       plan,
       workRoot
     );
+
+    if (sourceDirs.length === 0 && !destructivePath) {
+      console.log("No deployable or destructive Salesforce metadata changes in delta plan.");
+      process.exit(0);
+    }
 
     const sfArgs = buildDeltaCommandArgs(
       sourceDirs,

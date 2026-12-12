@@ -18,7 +18,7 @@ case "$BRANCH_LOWER" in
     ENV_VAR="SF_PROD_ORG"
     GIT_KEY="sf.prod-org"
     ;;
-  develop|develop/*|bugfix*|hotfix*|release*|feature*)
+  develop|develop/*|develop-*|develop_*|bugfix|bugfix/*|bugfix-*|bugfix_*|hotfix|hotfix/*|hotfix-*|hotfix_*|release|release/*|release-*|release_*|feature|feature/*|feature-*|feature_*)
     ENV_NAME="sandbox"
     ENV_VAR="SF_SANDBOX_ORG"
     GIT_KEY="sf.sandbox-org"
@@ -195,7 +195,7 @@ fi
 CONFIG_FILE="$REPO_ROOT/config/orgs.json"
 FALLBACK_USER=""
 if [ -f "$CONFIG_FILE" ]; then
-  FALLBACK_USER=$(grep -E "\"${ENV_NAME}\"[[:space:]]*:" "$CONFIG_FILE" 2>/dev/null | head -n 1 | tr -d '\r' | sed -E "s/.*\"${ENV_NAME}\"[[:space:]]*:[[:space:]]*\"([^\"]+)\".*/\1/") || true
+  FALLBACK_USER=$(grep -E "\"${ENV_NAME}\"[[:space:]]*:" "$CONFIG_FILE" 2>/dev/null | head -n 1 | tr -d '\r' | sed -nE "s/.*\"${ENV_NAME}\"[[:space:]]*:[[:space:]]*\"([^\"]+)\".*/\1/p") || true
 fi
 
 if [ -n "$FALLBACK_USER" ] && set_target_org "$FALLBACK_USER"; then

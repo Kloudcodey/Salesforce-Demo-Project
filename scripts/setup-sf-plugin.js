@@ -55,6 +55,11 @@ function hasSfCli() {
 }
 
 function main() {
+  const force = process.argv.includes('--force');
+  if (!force && (process.env.CI === 'true' || process.env.GITHUB_ACTIONS === 'true')) {
+    return;
+  }
+
   const ifMissingOnly = process.argv.includes('--if-missing');
   const pluginDir = path.resolve(__dirname, 'sf-plugin');
   const existing = getLinkedPluginEntry();
