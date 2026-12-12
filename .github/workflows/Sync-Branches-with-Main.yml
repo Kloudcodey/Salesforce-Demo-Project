@@ -112,7 +112,9 @@ jobs:
           )
 
           echo "Discovered ${#REMOTE_BRANCHES[@]} remote branch(es):"
-          printf '  - %s\n' "${REMOTE_BRANCHES[@]+"${REMOTE_BRANCHES[@]}"}"
+          if [[ ${#REMOTE_BRANCHES[@]} -gt 0 ]]; then
+            printf '  - %s\n' "${REMOTE_BRANCHES[@]}"
+          fi
 
           for branch in "${REMOTE_BRANCHES[@]+"${REMOTE_BRANCHES[@]}"}"; do
             if is_excluded "$branch"; then

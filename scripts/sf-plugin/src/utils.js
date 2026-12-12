@@ -340,7 +340,7 @@ function splitTargetsAndFlags(argv) {
     }
 
     // Match `<folder>:<name>` while ignoring Windows drive paths like `C:\...`
-    if (/^[^:\\/]+:.+/.test(arg)) {
+    if (!/^[A-Za-z]:[\\/]/.test(arg) && /^[^:\\/]+:.+/.test(arg)) {
       targetSpecs.push(arg);
     } else {
       flagArgs.push(arg);
@@ -597,7 +597,7 @@ function runSfSubcommand(args) {
   return res.status ?? 1;
 }
 
-const SANDBOX_BRANCH_RE = /^(develop|hotfix|bugfix|feature|release)(\/.*)?$/i;
+const SANDBOX_BRANCH_RE = /^(develop|hotfix|bugfix|feature|release)(?:\/|[-_]|$)/i;
 
 /**
  * Run a git command synchronously and return trimmed stdout.
