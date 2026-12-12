@@ -35,10 +35,24 @@ function run(cmd, args, opts = {}) {
   return spawnSync(cmd, args, {
     cwd: ROOT,
     encoding: "utf8",
-    shell: WIN,
     windowsHide: true,
     ...opts
   });
+}
+
+function runCodeCli(codeExe, args) {
+  if (WIN) {
+    const quoteArg = (a) => (/[\s"&()^%]/.test(a) ? `"${a}"` : a);
+    const cmdLine = [quoteArg(codeExe), ...args.map(quoteArg)].join(" ");
+    const comspec = process.env.ComSpec || "cmd.exe";
+    return spawnSync(comspec, ["/d", "/s", "/c", `"${cmdLine}"`], {
+      cwd: ROOT,
+      encoding: "utf8",
+      windowsHide: true,
+      windowsVerbatimArguments: true
+    });
+  }
+  return run(codeExe, args);
 }
 
 console.log("Main CI/CD terminal - health check\n");
@@ -96,14 +110,15 @@ if (process.env.SF_DISABLE_PULL_WATCH === "1") {
 
 // 5. VS Code CLI + extension
 const probe = run(WIN ? "where.exe" : "which", ["code"]);
-if (probe.status !== 0) {
+if (probe.status !== 0 || !probe.stdout.trim()) {
   bad(
     "`code` command not found on PATH - the extension cannot be installed automatically",
     "in VS Code: Ctrl+Shift+P -> 'Shell Command: Install code command in PATH', then re-run with --fix"
   );
 } else {
+  const codeExe = probe.stdout.trim().split(/\r?\n/)[0].trim();
   const list =
-    run("code", ["--list-extensions", "--show-versions"]).stdout || "";
+    runCodeCli(codeExe, ["--list-extensions", "--show-versions"]).stdout || "";
   const want = `${EXT_ID}@${PKG.version}`.toLowerCase();
   const installed = list
     .split(/\r?\n/)
@@ -117,7 +132,7 @@ if (probe.status !== 0) {
     );
     if (FIX) {
       run(
-        "node",
+        process.execPath,
         [path.join(__dirname, "setup-vscode-extension.js"), "--force"],
         { stdio: "inherit" }
       );

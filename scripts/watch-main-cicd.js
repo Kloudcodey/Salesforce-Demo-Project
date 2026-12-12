@@ -702,6 +702,8 @@ function renderSalesforceDetails(repoRoot, ghExe, ghAuthed, repoSlug, jobs) {
   const noChanges =
     Boolean(validateSummary && validateSummary.noChangesMsg) ||
     Boolean(
+      validateJob &&
+      validateJob.conclusion === "success" &&
       deployJob &&
       deployJob.conclusion === "skipped" &&
       validateSummary &&

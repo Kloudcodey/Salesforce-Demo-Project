@@ -94,34 +94,59 @@ jobs:
             process.stdout.write(String(Boolean(p && p.hasSalesforceChanges)));
           ' "$PLAN_FILE")
 
-          # If this push actually changed Salesforce metadata and a prior run failed/was cancelled,
-          # expand the delta base back to the last completed successful push run so no changes are lost.
+          # If this push actually changed Salesforce metadata and an earlier run since the last
+          # completed production deployment failed/was cancelled (even if intermediate commits
+          # were skipped by paths-ignore or had no SF changes), expand the delta base back to
+          # the last successful deployment so no changes are lost.
           if [[ "${{ github.event_name }}" == "push" && "$THIS_PUSH_HAS_CHANGES" == "true" && -n "${EVENT_BEFORE:-}" && -n "${GITHUB_TOKEN:-}" ]]; then
             RECOVERED_BASE=$(node -e '
               const { execFileSync } = require("node:child_process");
+              const headers = {
+                Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
+                Accept: "application/vnd.github+json"
+              };
+              const isAncestor = (sha) => {
+                if (!sha) return false;
+                try {
+                  execFileSync("git", ["merge-base", "--is-ancestor", sha, "HEAD"], { stdio: "ignore" });
+                  return true;
+                } catch {
+                  return false;
+                }
+              };
+              async function didRunDeploy(runId) {
+                const res = await fetch(
+                  `https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/actions/runs/${runId}/jobs`,
+                  { headers }
+                );
+                if (!res.ok) return true;
+                const data = await res.json();
+                const deployJob = (data.jobs || []).find((j) => /\bdeploy\b/i.test(j.name));
+                return Boolean(deployJob && deployJob.conclusion === "success");
+              }
               async function run() {
+                const headSha = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
                 const url = `https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/actions/workflows/validate-and-deploy-main.yml/runs?branch=main&event=push&per_page=30`;
-                const res = await fetch(url, {
-                  headers: {
-                    Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
-                    Accept: "application/vnd.github+json"
-                  }
-                });
+                const res = await fetch(url, { headers });
                 if (!res.ok) return;
                 const data = await res.json();
                 const runs = (data.workflow_runs || []).filter(
-                  (r) => String(r.id) !== String(process.env.CURRENT_RUN_ID)
+                  (r) => String(r.id) !== String(process.env.CURRENT_RUN_ID) && r.head_sha !== headSha
                 );
-                const beforeRun = runs.find((r) => r.head_sha === process.env.EVENT_BEFORE);
-                if (!beforeRun || beforeRun.conclusion === "success") return;
+                let sawIncomplete = false;
                 for (const r of runs) {
-                  if (r.status === "completed" && r.conclusion === "success") {
-                    try {
-                      execFileSync("git", ["merge-base", "--is-ancestor", r.head_sha, "HEAD"]);
-                      console.log(r.head_sha);
-                      return;
-                    } catch {}
+                  if (!isAncestor(r.head_sha)) continue;
+                  if (r.status !== "completed" || r.conclusion !== "success") {
+                    sawIncomplete = true;
+                    continue;
                   }
+                  if (!(await didRunDeploy(r.id))) {
+                    continue;
+                  }
+                  if (sawIncomplete) {
+                    console.log(r.head_sha);
+                  }
+                  return;
                 }
               }
               run().catch(() => {});
