@@ -294,3 +294,4 @@ private class OpportunityClosedWonHandlerTest {
         System.debug('Enrollments after bulk update: ' + enrollmentsFor(ids).size());
     }
 }
+// ABCDEFGHIJKLM
