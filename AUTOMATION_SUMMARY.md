@@ -4,7 +4,7 @@
 
 This document explains all the automatic tools in this project in simple words:
 - **GitHub Actions** are automatic tasks that run on GitHub's computers when code is merged or a pull request is opened.
-- **Git Hooks** are automatic checks and actions that run on your own computer when you save work, switch branches, or pull updates.
+- **Git Hooks** are automatic checks and actions that run on your own computer when you save work or switch branches.
 - **Shell and Helper Scripts** are the instruction files that run those checks, connect tools, and display progress updates.
 
 ---
@@ -14,7 +14,7 @@ This document explains all the automatic tools in this project in simple words:
 | Type | What It Does | Folder | Count |
 | :--- | :--- | :--- | :--- |
 | **GitHub Actions** | Runs automatic tasks on GitHub | `.github/workflows/` | 4 workflows (+ 3 helper scripts in `.github/scripts/`) |
-| **Git Hooks** | Runs automatic tasks on your computer during Git actions | `.githooks/` & `.husky/` | 4 hooks (+ 1 org-finder script, plus 1 Salesforce CLI guard) |
+| **Git Hooks** | Runs automatic tasks on your computer during Git actions | `.githooks/` & `.husky/` | 2 hooks (+ 1 org-finder script, plus 1 Salesforce CLI guard) |
 | **Shell & Automation Scripts** | Runs setup, monitoring, and command-line tasks | `.githooks/`, `.husky/`, `.github/`, `scripts/` | Shell scripts (`sh`/`bash`) + Node.js scripts |
 
 ---
@@ -62,7 +62,7 @@ GitHub Actions run automatically on GitHub's servers. There are **4 workflows** 
 
 ## 2. Git Hooks
 
-Git Hooks run automatically on your computer when you use Git. The main hook files live in **`.githooks/`**, and **`.husky/`** contains short forwarding files (`pre-commit`, `post-checkout`, `post-merge`, `post-rewrite`) that point to `.githooks/`.
+Git Hooks run automatically on your computer when you use Git. The main hook files live in **`.githooks/`**, and **`.husky/`** contains short forwarding files (`pre-commit`, `post-checkout`) that point to `.githooks/`.
 
 ### 2.1 `pre-commit`
 - **Files:** `.githooks/pre-commit` (and `.husky/pre-commit`)
@@ -79,16 +79,6 @@ Git Hooks run automatically on your computer when you use Git. The main hook fil
   - Uses `.githooks/resolve-org.js` to locate the right authenticated org on your computer (checking environment variables, `.env`, local `git config`, `config/orgs.json`, or auto-detecting from your logged-in Salesforce orgs).
   - Also links the project's local Salesforce CLI plugin if it is not linked yet.
 
-### 2.3 `post-merge`
-- **Files:** `.githooks/post-merge` (and `.husky/post-merge`)
-- **When it runs:** Right after you pull or merge new updates onto the `main` branch.
-- **What it does:** Starts `scripts/watch-main-cicd.js` so you can see live progress of the Production validation and deployment running on GitHub Actions. It skips itself on GitHub Actions servers or if `SF_DISABLE_PULL_WATCH=1` is set.
-
-### 2.4 `post-rewrite`
-- **Files:** `.githooks/post-rewrite` (and `.husky/post-rewrite`)
-- **When it runs:** After a `git rebase`.
-- **What it does:** Calls `.githooks/post-merge` so the live CI/CD progress monitor still runs after pulling updates with rebase.
-
 ### Related Salesforce CLI Hook (`prerun.js`)
 - **File:** `scripts/sf-plugin/src/hooks/prerun.js`
 - **When it runs:** Right before running `sf deploy`, `sf project deploy start`, or `sf project deploy quick`.
@@ -101,7 +91,7 @@ Git Hooks run automatically on your computer when you use Git. The main hook fil
 There are **no standalone `.sh` files** in the `scripts/` folder. Instead, the project uses POSIX shell scripts in the hook folders, Bash scripts inside GitHub Actions, and Node.js helper scripts in `scripts/`.
 
 ### 3.1 Shell Scripts in `.githooks/` and `.husky/` (`#!/bin/sh`)
-- **Files:** `pre-commit`, `post-checkout`, `post-merge`, and `post-rewrite` inside both `.githooks/` and `.husky/`.
+- **Files:** `pre-commit` and `post-checkout` inside both `.githooks/` and `.husky/`.
 - **What they do:** They locate `node`, `npm`, and `sf` across Windows, macOS, and Linux paths (including when Git is triggered from visual editors) and run the corresponding hook script.
 
 ### 3.2 Bash Scripts Inside GitHub Actions (`.github/workflows/`)
@@ -110,11 +100,7 @@ There are **no standalone `.sh` files** in the `scripts/` folder. Instead, the p
   - In `Sync-Branches-with-Main.yml`, the Bash script discovers all remote branches, merges `main` into each branch, aborts cleanly on conflicts, and prints the sync table.
   - In `validate-and-deploy-main.yml`, the Bash scripts calculate which commits to compare, install dependencies, decode and load the `SF_PROD_AUTH_URL` credential, and invoke the validation and deployment scripts.
 
-### 3.3 Setup, Monitoring, and CLI Scripts (`scripts/`)
+### 3.3 Setup and CLI Scripts (`scripts/`)
 - **`scripts/setup-sf-plugin.js`:** Runs during `npm install` (or `npm run sf:setup`) to register the project's custom `sf` commands (`sf deploy`, `sf validate`, `sf testing`) on your computer.
-- **`scripts/setup-vscode-extension.js`:** Runs during `npm install` (or `npm run vscode:setup`) to build and install the project's VS Code extension.
-- **`scripts/vscode-cicd-watch/extension.js`:** A small VS Code extension that watches for `.git/main-cicd-watch.json` and opens a `Main CI/CD` terminal tab automatically when you pull `main` from VS Code.
-- **`scripts/watch-main-cicd.js`:** Polls GitHub Actions after pulling `main` (or when running `npm run cicd:watch`) and displays a live progress bar, deployed/validated metadata tables, Apex test summaries, and code coverage results.
-- **`scripts/doctor-cicd-watch.js`:** Checks whether Node.js, Git `core.hooksPath`, hook files, VS Code CLI, the watcher extension, and GitHub CLI login are working properly, and repairs common issues when run with `--fix`.
 - **`scripts/sf-plugin/src/commands/` (`deploy.js`, `validate.js`, `testing.js`, `utils.js`):** Adds `sf deploy`, `sf validate`, and `sf testing` commands to simplify deploying, validating, and running Apex tests on specific folders or files.
-- **`package.json` scripts:** Provides short commands for linting (`npm run lint`), running LWC unit tests (`npm run test`), formatting code (`npm run prettier`), configuring hooks (`npm run hooks:setup`), and watching Production CI/CD (`npm run cicd:watch`).
+- **`package.json` scripts:** Provides short commands for linting (`npm run lint`), running LWC unit tests (`npm run test`), formatting code (`npm run prettier`), and configuring hooks (`npm run hooks:setup`).

@@ -12,11 +12,9 @@
     "test:unit:coverage": "sfdx-lwc-jest --coverage",
     "prettier": "prettier --write \"**/*.{cls,cmp,component,css,html,js,json,md,page,trigger,xml,yaml,yml}\"",
     "prettier:verify": "prettier --check \"**/*.{cls,cmp,component,css,html,js,json,md,page,trigger,xml,yaml,yml}\"",
-    "prepare": "node scripts/setup-sf-plugin.js && node scripts/setup-vscode-extension.js && node -e \"const {spawnSync}=require('node:child_process');if(spawnSync('husky',{stdio:'inherit',shell:process.platform==='win32'}).status!==0){spawnSync('git',['config','core.hooksPath','.githooks'],{stdio:'inherit'})}\"",
+    "prepare": "node scripts/setup-sf-plugin.js && node -e \"const {spawnSync}=require('node:child_process');if(spawnSync('husky',{stdio:'inherit',shell:process.platform==='win32'}).status!==0){spawnSync('git',['config','core.hooksPath','.githooks'],{stdio:'inherit'})}\"",
     "hooks:setup": "git config core.hooksPath .githooks",
     "sf:setup": "node scripts/setup-sf-plugin.js",
-    "vscode:setup": "node scripts/setup-vscode-extension.js",
-    "cicd:watch": "node scripts/watch-main-cicd.js --watch",
     "precommit": "lint-staged"
   },
   "devDependencies": {

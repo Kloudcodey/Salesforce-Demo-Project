@@ -19,7 +19,7 @@ This document defines the end-to-end engineering implementation for **DemoProjec
 3. **Branch-Aware Org Switching:** Switching Git branches automatically resolves and sets the matching local Salesforce target org (`main` → Production org; Sandbox branches → Sandbox org) without manual reconfiguration.
 4. **Admin-Gated Production Releases:** Direct pushes to `main` are blocked by an active GitHub Ruleset (`Only Admin can Merge`). Changes reach `main` strictly via Pull Requests reviewed and merged by an Organization or Repository Admin.
 5. **Delta-Scoped Validation & Deployment:** Production releases validate and deploy **only** the changed or deleted metadata between commits, automatically execute matched Apex Test Classes and LWC Jest/ESLint checks, and recover un-deployed deltas if a previous Production run failed or was cancelled.
-6. **Automated Post-Merge Synchronization:** Merging into `main` automatically propagates updates back to all active Sandbox branches and notifies developers pulling `main` with a live CI/CD progress monitor inside VS Code.
+6. **Automated Post-Merge Synchronization:** Merging into `main` automatically propagates updates back to all active Sandbox branches.
 
 ---
 
@@ -31,10 +31,9 @@ The platform spans five integrated layers: **Developer Workstation**, **GitHub S
 flowchart TB
     subgraph WS["Developer Workstation"]
         VSC["VS Code & Salesforce Extension Pack"]
-        HOOKS["Git Hooks (.githooks / .husky)\npre-commit | post-checkout | post-merge | post-rewrite"]
+        HOOKS["Git Hooks (.githooks / .husky)\npre-commit | post-checkout"]
         SFCLI["Salesforce CLI (sf) + demoproject-sf-plugin\n(sf deploy | sf validate | sf testing | prerun guard)"]
         QUALITY["Local Quality Tools\nESLint | Prettier | lint-staged | sfdx-lwc-jest"]
-        WATCHER["VS Code Watcher Extension\n(demoproject-cicd-watch + watch-main-cicd.js)"]
     end
 
     subgraph GH["GitHub Repository (Salesforce-Demo-Project)"]
@@ -67,15 +66,13 @@ flowchart TB
     RULESET -->|"merge to main"| SYNCWF
     PRODWF -->|"SF_PROD_AUTH_URL\nValidate & Deploy Delta"| PROD
     SYNCWF -->|"git merge origin/main"| BRANCHES
-    WS -->|"git pull origin main (post-merge)"| WATCHER
-    WATCHER -.->|"Polls workflow status & logs"| PRODWF
 ```
 
 ### Layer Responsibilities
 
 | Layer | Primary Components | Core Responsibility |
 | --- | --- | --- |
-| **Developer Workstation** | VS Code, `sf` CLI, `demoproject-sf-plugin`, `.githooks/`, `.husky/`, `scripts/` | Enforces local linting/Jest checks, auto-selects target org per branch, blocks unpushed Sandbox deployments, and streams Production CI/CD progress on pull. |
+| **Developer Workstation** | VS Code, `sf` CLI, `demoproject-sf-plugin`, `.githooks/`, `.husky/`, `scripts/` | Enforces local linting/Jest checks, auto-selects target org per branch, and blocks unpushed Sandbox deployments. |
 | **GitHub Governance** | Template Repo settings, 6 branches, `Only Admin can Merge` Ruleset, PR templates | Isolates work streams, enforces pull-request review on `main`, and restricts merges to Organization/Repository Admins. |
 | **GitHub Actions** | 4 YAML workflows + 3 Node.js scripts under `.github/scripts/` | Standardizes PR descriptions/checklists, computes metadata deltas, validates and deploys to Production, and keeps Sandbox branches synchronized with `main`. |
 | **Salesforce Sandbox** | Non-production org(s) | Receives committed & pushed changes from `develop`, `feature`, `bugfix`, `hotfix`, and `release` branches for integration and QA testing. |
@@ -200,11 +197,7 @@ Salesforce-Demo-Project/
 │   └── project-scratch-def.json
 ├── scripts/
 │   ├── sf-plugin/              # Custom Salesforce CLI plugin (demoproject-sf-plugin)
-│   ├── vscode-cicd-watch/      # Custom VS Code extension (demoproject-cicd-watch)
-│   ├── setup-sf-plugin.js      # Links sf-plugin into local sf CLI
-│   ├── setup-vscode-extension.js # Builds & installs VSIX into VS Code
-│   ├── watch-main-cicd.js      # Streams Production CI/CD run status & logs
-│   └── doctor-cicd-watch.js    # Health-check & auto-repair for CI/CD watcher
+│   └── setup-sf-plugin.js      # Links sf-plugin into local sf CLI
 ├── .github/
 │   ├── workflows/              # 4 GitHub Actions workflows
 │   ├── scripts/                # Delta detection, runner, and reporting scripts
@@ -226,8 +219,7 @@ Salesforce-Demo-Project/
 Running `npm install` once in the cloned repository executes the `"prepare"` lifecycle script in `package.json`:
 
 1. **`node scripts/setup-sf-plugin.js`**: Checks the local `sf` CLI data directory (`%LOCALAPPDATA%\sf` on Windows, `~/.local/share/sf` on Unix, or `SF_DATA_DIR`) and runs `sf plugins link scripts/sf-plugin --no-install` if `demoproject-sf-plugin` is not yet linked.
-2. **`node scripts/setup-vscode-extension.js`**: Skips on CI (`CI=true` / `GITHUB_ACTIONS=true`), packages `scripts/vscode-cicd-watch/` into an uncompressed ZIP `.vsix` buffer in memory, and installs `demoproject.demoproject-cicd-watch` via `code --install-extension`.
-3. **`husky || git config core.hooksPath .githooks || true`**: Activates `.husky/` shims (each delegating directly to `.githooks/<hook>`) or falls back to configuring `core.hooksPath` to `.githooks`.
+2. **`husky || git config core.hooksPath .githooks || true`**: Activates `.husky/` shims (each delegating directly to `.githooks/<hook>`) or falls back to configuring `core.hooksPath` to `.githooks`.
 
 Recommended VS Code extensions in `.vscode/extensions.json`:
 - `salesforce.salesforcedx-vscode` (Salesforce Extension Pack)
@@ -238,7 +230,7 @@ Recommended VS Code extensions in `.vscode/extensions.json`:
 
 ### 4.3 Git Hooks Architecture
 
-All four Git hooks live in `.githooks/` (with thin delegation shims in `.husky/`) and include `extend_gui_path()` so hooks execute reliably from GUI Git clients (VS Code Source Control, GitHub Desktop, Sourcetree, GitKraken) as well as terminals.
+Both Git hooks live in `.githooks/` (with thin delegation shims in `.husky/`) and include `extend_gui_path()` so hooks execute reliably from GUI Git clients (VS Code Source Control, GitHub Desktop, Sourcetree, GitKraken) as well as terminals.
 
 #### A. `post-checkout` & Org Auto-Resolution (`.githooks/post-checkout` + `.githooks/resolve-org.js`)
 
@@ -277,11 +269,7 @@ Before a commit is recorded:
 - Verifies `npm` and `node_modules/` are present.
 - Runs `npm run precommit` (`lint-staged` in `package.json`):
   - `**/{aura,lwc}/**/*.js` → `eslint` (using `@salesforce/eslint-config-lwc/recommended` and `@salesforce/eslint-plugin-aura`).
-  - `**/lwc/**` → `sfdx-lwc-jest -- --bail --findRelatedTests --passWithNoTests`.
-
-#### C. `post-merge` & `post-rewrite` Pull Monitor (`.githooks/post-merge`, `.githooks/post-rewrite`, `scripts/watch-main-cicd.js`)
-
-After `git pull` (merge or rebase) updates `main` with commits touching Salesforce metadata, `watch-main-cicd.js` activates automatically to stream the `Validate and Deploy to Production` GitHub Actions run.
+  - **`**/lwc/**`** → `sfdx-lwc-jest -- --bail --findRelatedTests --passWithNoTests`.
 
 ---
 
@@ -457,47 +445,7 @@ flowchart TD
 
 ---
 
-## 9. Live VS Code Pull Watcher (`Main CI/CD` Terminal)
-
-When a developer pulls `main` locally (either via CLI or VS Code Source Control), the `post-merge` (or `post-rewrite` after rebase) hook executes `scripts/watch-main-cicd.js`.
-
-```mermaid
-sequenceDiagram
-    actor Dev as Developer
-    participant Git as Git (post-merge / post-rewrite)
-    participant Script as scripts/watch-main-cicd.js
-    participant VSCExt as VS Code Ext: demoproject-cicd-watch
-    participant Term as VS Code Terminal: Main CI/CD
-    participant GHA as GitHub Actions API / gh CLI
-
-    Dev->>Git: git pull origin main (or VS Code Sync/Pull)
-    Git->>Script: Invoke launcherMode()
-    Script->>Script: Check branch == 'main' & sf-delta.js\n(hasPulledSalesforceChanges)
-    alt Triggered from VS Code Source Control GUI
-        Script->>VSCExt: Write .git/main-cicd-watch.json ({ sha, timestamp })
-        VSCExt->>Term: Open/Show 'Main CI/CD' terminal
-        Term->>Script: Run watch-main-cicd.js --watch --sha <sha>
-    else Triggered from Terminal (or SF_PULL_WATCH_MODE=window)
-        Script->>Script: Run watchMode() inline or in new window
-    end
-    loop Poll every 3s until run completed
-        Script->>GHA: Fetch workflow run & job steps (gh api / HTTPS)
-        Script-->>Dev: Render live progress bar (10% -> 45% -> 85% -> 100%)
-    end
-    Script->>GHA: Fetch job logs (or local sf project deploy report fallback)
-    Script-->>Dev: Display Class Code Coverage bars, Validated/Deployed Metadata,\nTest Summary, or Failure Tail Logs
-```
-
-### Watcher Configuration & Diagnostics
-
-- **Manual Execution:** `npm run cicd:watch` (watches the latest `main` workflow run).
-- **Separate Window Mode:** Set `SF_PULL_WATCH_MODE=window`.
-- **Opt-Out:** Set `SF_DISABLE_PULL_WATCH=1`.
-- **Diagnostics & Auto-Repair:** Run `node scripts/doctor-cicd-watch.js` (or `--fix`) to verify Node.js, `core.hooksPath`, executable permissions on `.githooks/post-merge` and `post-rewrite`, `code` CLI availability, `demoproject.demoproject-cicd-watch` installation, and `gh auth status`.
-
----
-
-## 10. Quality Checks & Verification Matrix
+## 9. Quality Checks & Verification Matrix
 
 | Verification Layer | Tool / Command | Trigger / Scope | What It Validates |
 | --- | --- | --- | --- |
@@ -509,7 +457,7 @@ sequenceDiagram
 
 ---
 
-## 11. End-to-End Operational Runbook
+## 10. End-to-End Operational Runbook
 
 ### Phase 1: Repository & Governance Setup (One-Time Admin Setup)
 1. Create the repository from `Salesforce-Demo-Project` using **Use this template**.
@@ -518,14 +466,13 @@ sequenceDiagram
 4. Add `SF_PROD_AUTH_URL` to **GitHub Settings → Secrets and variables → Actions**.
 
 ### Phase 2: Developer Workstation Onboarding (Per Developer)
-1. Clone the repository and run `npm install` (links `demoproject-sf-plugin`, installs `demoproject-cicd-watch` VS Code extension, and registers Git hooks).
+1. Clone the repository and run `npm install` (links `demoproject-sf-plugin` and registers Git hooks).
 2. Authorize Sandbox and Production orgs in VS Code (`SFDX: Authorize an Org`) or via `sf org login web`.
 3. *(Recommended on multi-org machines)* Pin org aliases in local Git config:
    ```sh
    git config sf.prod-org <your-prod-alias-or-username>
    git config sf.sandbox-org <your-sandbox-alias-or-username>
    ```
-4. *(Optional)* Run `gh auth login` and `node scripts/doctor-cicd-watch.js` to verify full log/coverage rendering in the `Main CI/CD` pull watcher.
 
 ### Phase 3: Sandbox Development Loop
 1. Switch to a Sandbox branch (`git switch feature` / `develop` / `bugfix` / `hotfix` / `release`). The `post-checkout` hook sets the Sandbox org as the default `target-org`.
@@ -550,4 +497,4 @@ sequenceDiagram
 3. An Admin reviews the diff, confirms all checks pass, approves, and merges the PR into `main`.
 4. **Validate and Deploy to Production** runs automatically (delta detection → ESLint + LWC Jest → `sf project deploy validate` → `sf project deploy start`).
 5. **Sync Branches with Main** automatically merges `main` back into all remote Sandbox branches.
-6. Developers pull `main` locally (`git pull origin main`) and observe the live deployment status and code coverage report in the `Main CI/CD` VS Code terminal.
+6. Developers pull `main` locally (`git pull origin main`) to keep their local clone up to date.
