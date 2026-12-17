@@ -17,6 +17,11 @@ on:
           - ubuntu-latest
           - macos-latest
           - windows-latest
+      fail_on_conflict:
+        description: "Fail the workflow if any branch has merge conflicts or push failures"
+        required: false
+        default: false
+        type: boolean
 
 # Only needs to read repo history and push branch updates (no PRs are created)
 permissions:
@@ -34,10 +39,10 @@ jobs:
     runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
 
     steps:
-      - name: Checkout main branch
+      - name: Checkout default branch
         uses: actions/checkout@v7
         with:
-          ref: main
+          ref: ${{ github.event.repository.default_branch || 'main' }}
           # Full history is required so Git can always locate the merge base
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
@@ -54,11 +59,14 @@ jobs:
 
       - name: Discover and sync remote branches
         shell: bash
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch || 'main' }}
+          FAIL_ON_CONFLICT: ${{ inputs.fail_on_conflict || 'false' }}
         run: |
           set -euo pipefail
 
-          # Branches to exclude from synchronization
-          EXCLUDED_BRANCHES=("main" "gh-pages")
+          # Branches/prefixes to exclude from synchronization
+          EXCLUDED_BRANCHES=("${DEFAULT_BRANCH}" "gh-pages")
 
           # Tracking arrays for final reporting
           SYNCED=()
@@ -74,6 +82,11 @@ jobs:
                 return 0
               fi
             done
+            case "$candidate" in
+              dependabot/*|renovate/*)
+                return 0
+                ;;
+            esac
             return 1
           }
 
@@ -91,10 +104,10 @@ jobs:
             echo "$out"
           }
 
-          echo "Running on OS: ${RUNNER_OS:-$(uname -s)}"
+          echo "Running on OS: ${RUNNER_OS:-$(uname -s)} (base branch: ${DEFAULT_BRANCH})"
 
-          # Refresh main to ensure we have the latest commit
-          git fetch --prune origin main
+          # Refresh base branch to ensure we have the latest commit
+          git fetch --prune origin "$DEFAULT_BRANCH"
 
           # Discover remote branches without Bash 4+ `mapfile` (macOS ships Bash 3.2)
           # and strip trailing carriage returns (`\r`) for Windows compatibility
@@ -132,9 +145,9 @@ jobs:
               continue
             fi
 
-            # Skip if origin/main is already an ancestor of the target branch
-            if git merge-base --is-ancestor origin/main "origin/${branch}"; then
-              echo "Status: Already up to date with main. Skipping."
+            # Skip if origin/$DEFAULT_BRANCH is already an ancestor of the target branch
+            if git merge-base --is-ancestor "origin/${DEFAULT_BRANCH}" "origin/${branch}"; then
+              echo "Status: Already up to date with ${DEFAULT_BRANCH}. Skipping."
               UP_TO_DATE+=("$branch")
               echo "::endgroup::"
               continue
@@ -144,23 +157,23 @@ jobs:
             git checkout -B "$branch" "origin/${branch}"
 
             # Attempt a standard merge (preserves all target branch commits and history)
-            if git merge --no-edit origin/main; then
+            if git merge --no-edit "origin/${DEFAULT_BRANCH}"; then
               if [[ "$(git rev-parse HEAD)" == "$(git rev-parse "origin/${branch}")" ]]; then
                 echo "Status: No changes introduced after merge. Skipping push."
                 UP_TO_DATE+=("$branch")
               else
-                # Safe push without force flags; fails cleanly if concurrent commits landed
+                # Safe push without force flags; fails cleanly if concurrent commits landed or branch is protected
                 if git push origin "HEAD:refs/heads/${branch}"; then
-                  echo "Status: Successfully merged main and pushed to origin/${branch}."
+                  echo "Status: Successfully merged ${DEFAULT_BRANCH} and pushed to origin/${branch}."
                   SYNCED+=("$branch")
                 else
-                  echo "::error::Push failed for '$branch' (possible branch protection or concurrent update)."
+                  echo "::warning::Push failed for '$branch' (possible branch protection or concurrent update)."
                   PUSH_FAILED+=("$branch")
                 fi
               fi
             else
               CONFLICTED_FILES=$(git diff --name-only --diff-filter=U | tr -d '\r' || true)
-              echo "::error::Merge conflict on branch '$branch'. Remote left unchanged."
+              echo "::warning::Merge conflict on branch '$branch'. Remote left unchanged."
               echo "Conflicting files:"
               echo "${CONFLICTED_FILES:-"(unable to determine conflicting files)"}"
 
@@ -175,8 +188,8 @@ jobs:
             echo "::endgroup::"
           done
 
-          # Return to main when finished
-          git checkout main
+          # Return to base branch when finished
+          git checkout "$DEFAULT_BRANCH"
 
           # Write a structured summary to both stdout and the GitHub Actions Step Summary
           SUMMARY=$(cat <<EOF
@@ -198,8 +211,9 @@ jobs:
             echo "$SUMMARY"
           fi
 
-          # Fail the run so unresolved drift is visible
           if [[ ${#CONFLICTS[@]} -gt 0 || ${#PUSH_FAILED[@]} -gt 0 ]]; then
-            echo "::error::Sync incomplete. Conflicts: ${CONFLICTS[*]:-none}. Push failed: ${PUSH_FAILED[*]:-none}."
-            exit 1
+            echo "::warning::Sync completed with skipped branches. Conflicts: ${CONFLICTS[*]:-none}. Push failed: ${PUSH_FAILED[*]:-none}."
+            if [[ "$FAIL_ON_CONFLICT" == "true" ]]; then
+              exit 1
+            fi
           fi

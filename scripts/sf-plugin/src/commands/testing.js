@@ -6,10 +6,10 @@ const {
   findMatchingTestClass,
   findRepoTestClasses,
   findUpFile,
-  getDefaultSourceRoot,
+  getSourceRoots,
   hasAnyFlag,
   mapOrgFlags,
-  resolveFolderTarget,
+  resolveFolderTargetAcrossRoots,
   resolveSandboxOrg,
   runSfSubcommand,
   splitTargetsAndFlags
@@ -52,13 +52,13 @@ class Testing extends Command {
   static id = "testing";
   static summary = "Run Apex test classes on the Sandbox org.";
   static description =
-    'Runs "sf apex run test" on the Sandbox org (username from SF_SANDBOX_ORG / .env / git config sf.sandbox-org) for the specified classes:<TestClassName> target(s), or all @isTest classes in force-app/main/default/classes when omitted.';
+    'Runs "sf apex run test" on the Sandbox org (username from SF_SANDBOX_ORG / .env / git config sf.sandbox-org / auto-detected) for the specified classes:<TestClassName> target(s), or all @isTest classes across package directories when omitted.';
   static strict = false;
   static examples = [
-    "<%= config.bin %> testing classes:ContactServiceTest",
-    "<%= config.bin %> testing classes:ContactServiceTest classes:AccountServiceTest",
-    "<%= config.bin %> testing classes:ContactServiceTest.testGetContactsByAccount",
-    "<%= config.bin %> testing classes:ContactServiceTest -c",
+    "<%= config.bin %> testing classes:MyServiceTest",
+    "<%= config.bin %> testing classes:MyServiceTest classes:OtherServiceTest",
+    "<%= config.bin %> testing classes:MyServiceTest.testMethod",
+    "<%= config.bin %> testing classes:MyServiceTest -c",
     "<%= config.bin %> testing"
   ];
 
@@ -73,9 +73,9 @@ class Testing extends Command {
 
     const { targetSpecs, flagArgs } = splitTargetsAndFlags(this.argv);
     const mappedFlags = mapOrgFlags(flagArgs);
-    const sourceRoot = getDefaultSourceRoot(projectFile);
+    const sourceRoots = getSourceRoots(projectFile);
     const repoRoot = path.dirname(projectFile);
-    const repoTestClasses = findRepoTestClasses(sourceRoot);
+    const repoTestClasses = findRepoTestClasses(sourceRoots);
 
     const classTests = [];
     const methodTests = [];
@@ -98,7 +98,7 @@ class Testing extends Command {
 
         let resolved;
         try {
-          resolved = resolveFolderTarget(sourceRoot, classSpec);
+          resolved = resolveFolderTargetAcrossRoots(sourceRoots, classSpec);
         } catch (err) {
           this.error(err.message, { exit: 1 });
         }
@@ -140,7 +140,7 @@ class Testing extends Command {
     } else if (!hasAnyFlag(mappedFlags, TEST_SPEC_FLAGS)) {
       if (repoTestClasses.length === 0) {
         this.error(
-          `No @isTest classes found in '${path.join(sourceRoot, "classes")}'.`,
+          `No @isTest classes found in configured package directories.`,
           { exit: 1 }
         );
       }

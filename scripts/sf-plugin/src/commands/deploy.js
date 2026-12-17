@@ -4,9 +4,9 @@ const {
   Command,
   buildTargetArgs,
   findUpFile,
-  getDefaultSourceRoot,
+  getSourceRoots,
   hasAnyFlag,
-  resolveFolderTarget,
+  resolveFolderTargetAcrossRoots,
   runSfSubcommand,
   splitTargetsAndFlags
 } = require("../utils.js");
@@ -46,13 +46,13 @@ class Deploy extends Command {
   static summary =
     "Deploy the full project or specific <folder>:<file> targets.";
   static description =
-    "With no target arguments, deploys the default package directory. With one or more <folder>:<name> arguments (for example classes:ContactService or lwc:equipmentBooking), deploys only those files/components.";
+    "With no target arguments, deploys all configured package directories. With one or more <folder>:<name> arguments (for example classes:MyService or lwc:myComponent), deploys only those files/components.";
   static strict = false;
   static examples = [
     "<%= config.bin %> deploy",
-    "<%= config.bin %> deploy classes:ContactService",
-    "<%= config.bin %> deploy lwc:equipmentBooking",
-    "<%= config.bin %> deploy objects:Booking__c -o <sandbox-org-username>",
+    "<%= config.bin %> deploy classes:MyService",
+    "<%= config.bin %> deploy lwc:myComponent",
+    "<%= config.bin %> deploy objects:MyObject__c -o <sandbox-org-username>",
     "<%= config.bin %> deploy -DryRun"
   ];
 
@@ -66,20 +66,20 @@ class Deploy extends Command {
       );
     }
 
-    const sourceRoot = getDefaultSourceRoot(projectFile);
+    const sourceRoots = getSourceRoots(projectFile);
     const { sfFlags, dryRun } = mapDeployFlags(flagArgs);
     const sfArgs = ["project", "deploy", "start"];
     if (targetSpecs.length > 0) {
       let resolved;
       try {
         resolved = targetSpecs.map((spec) =>
-          resolveFolderTarget(sourceRoot, spec)
+          resolveFolderTargetAcrossRoots(sourceRoots, spec)
         );
       } catch (err) {
         this.error(err.message, { exit: 1 });
       }
 
-      const targetArgs = buildTargetArgs(sourceRoot, resolved, sfFlags, {
+      const targetArgs = buildTargetArgs(sourceRoots, resolved, sfFlags, {
         requireTestsForNonApex: false,
         warnMissingTest: true
       });
@@ -95,7 +95,9 @@ class Deploy extends Command {
         "--metadata-dir"
       ])
     ) {
-      sfArgs.push("--source-dir", sourceRoot);
+      for (const root of sourceRoots) {
+        sfArgs.push("--source-dir", root);
+      }
     }
 
     sfArgs.push(...sfFlags);

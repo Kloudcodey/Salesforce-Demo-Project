@@ -44,6 +44,8 @@ function parseArgs(argv) {
       opts.branch = argv[++i].trim();
     } else if (arg === '--apply') {
       opts.apply = true;
+    } else if (arg === '--clear-if-prod') {
+      opts.clearIfProd = true;
     } else if (arg === '--json') {
       opts.json = true;
     } else if (arg === '--porcelain') {
@@ -394,9 +396,6 @@ function choosePreferredIdentifier(org, targetEnv) {
   if (!org.aliases || org.aliases.length === 0) {
     return org.username;
   }
-  const preferredAlias = targetEnv === 'production' ? 'DemoProduction' : 'DemoSandbox';
-  const exactPreferred = org.aliases.find((a) => a.toLowerCase() === preferredAlias.toLowerCase());
-  if (exactPreferred) return exactPreferred;
 
   const envRe = targetEnv === 'production' ? PROD_TOKEN_RE : SANDBOX_TOKEN_RE;
   const envAlias = org.aliases.find((a) => envRe.test(splitCamelTokens(a)));
@@ -533,13 +532,11 @@ function autoSelectOrg(targetEnv, repoRoot, orgs, aliasToUsername) {
 
     if (targetEnv === 'production') {
       if (org.orgEdition && !/developer/i.test(org.orgEdition)) score += 200;
-      if (org.aliases.some((a) => a.toLowerCase() === 'demoproduction')) score += 300;
       if (hasToken(org, PROD_TOKEN_RE) && !hasToken(org, SANDBOX_TOKEN_RE)) score += 80;
       if (hasToken(org, SANDBOX_TOKEN_RE) && !hasToken(org, PROD_TOKEN_RE)) score -= 250;
       if (!org.isDevHub) score += 20;
     } else {
       if (org.isSandbox) score += 200;
-      if (org.aliases.some((a) => a.toLowerCase() === 'demosandbox')) score += 300;
       if (hasToken(org, STRICT_SANDBOX_TOKEN_RE)) score += 100;
       else if (hasToken(org, SANDBOX_TOKEN_RE)) score += 60;
     }
@@ -586,6 +583,55 @@ function applyLocalTargetOrg(repoRoot, identifier) {
   sfdxCfg.defaultusername = identifier;
   fs.mkdirSync(sfdxDir, { recursive: true });
   fs.writeFileSync(sfdxCfgPath, `${JSON.stringify(sfdxCfg, null, 2)}\n`, 'utf8');
+}
+
+function clearLocalTargetOrg(repoRoot) {
+  const sfCfgPath = path.join(repoRoot, '.sf', 'config.json');
+  const sfCfg = readJsonSafe(sfCfgPath);
+  if (sfCfg && Object.prototype.hasOwnProperty.call(sfCfg, 'target-org')) {
+    delete sfCfg['target-org'];
+    fs.writeFileSync(sfCfgPath, `${JSON.stringify(sfCfg, null, 2)}\n`, 'utf8');
+  }
+
+  const sfdxCfgPath = path.join(repoRoot, '.sfdx', 'sfdx-config.json');
+  const sfdxCfg = readJsonSafe(sfdxCfgPath);
+  if (sfdxCfg && Object.prototype.hasOwnProperty.call(sfdxCfg, 'defaultusername')) {
+    delete sfdxCfg.defaultusername;
+    fs.writeFileSync(sfdxCfgPath, `${JSON.stringify(sfdxCfg, null, 2)}\n`, 'utf8');
+  }
+}
+
+function clearIfProductionTarget(repoRoot) {
+  const current = getCurrentRepoOrgName(repoRoot);
+  if (!current) return '';
+
+  const stateDirs = getStateDirs();
+  const { aliasToUsername, aliasesByUsername } = loadAliases(stateDirs);
+  let orgs = loadLocalOrgs(stateDirs, aliasesByUsername);
+  if (orgs.length === 0) {
+    orgs = loadOrgsFromSfCli(aliasesByUsername);
+  }
+
+  const match = findOrgMatch(current, orgs, aliasToUsername);
+  const configuredProd = [
+    process.env.SF_PROD_ORG || '',
+    readDotEnv(repoRoot, 'SF_PROD_ORG'),
+    readGitConfig(repoRoot, 'sf.prod-org'),
+    (readJsonSafe(path.join(repoRoot, 'config', 'orgs.json')) || {}).production || ''
+  ]
+    .filter(Boolean)
+    .map((v) => v.toLowerCase());
+
+  const isProdTarget = match
+    ? !match.org.isSandbox && !match.org.isScratch
+    : configuredProd.includes(current.toLowerCase()) ||
+      (PROD_TOKEN_RE.test(splitCamelTokens(current)) && !SANDBOX_TOKEN_RE.test(splitCamelTokens(current)));
+
+  if (isProdTarget) {
+    clearLocalTargetOrg(repoRoot);
+    return current;
+  }
+  return '';
 }
 
 function resolveOrg(opts) {
@@ -662,6 +708,16 @@ function resolveOrg(opts) {
 
 function main() {
   const opts = parseArgs(process.argv.slice(2));
+  if (opts.clearIfProd) {
+    const cleared = clearIfProductionTarget(path.resolve(opts.repo || process.cwd()));
+    if (opts.porcelain) {
+      process.stdout.write(`${cleared ? 'CLEARED' : 'KEPT'}\t${cleared}\n`);
+    } else if (cleared) {
+      process.stdout.write(`${cleared}\n`);
+    }
+    return;
+  }
+
   if (opts.env !== 'production' && opts.env !== 'sandbox') {
     process.exit(2);
   }
@@ -704,6 +760,8 @@ if (require.main === module) {
 module.exports = {
   autoSelectOrg,
   applyLocalTargetOrg,
+  clearIfProductionTarget,
+  clearLocalTargetOrg,
   extractDomainRoot,
   findOrgMatch,
   getPairScore,

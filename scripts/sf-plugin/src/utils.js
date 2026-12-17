@@ -61,52 +61,77 @@ function findUpFile(startDir, fileName) {
 }
 
 /**
+ * Read all package source folders (`<pkg>/main/default` when present,
+ * otherwise `<pkg>`) from sfdx-project.json, with the default package first.
+ * @param {string} projectFile
+ * @returns {string[]}
+ */
+function getSourceRoots(projectFile) {
+  const projectRoot = path.dirname(projectFile);
+  const dirs = [];
+  try {
+    const proj = JSON.parse(fs.readFileSync(projectFile, "utf8"));
+    const pkgDirs = Array.isArray(proj.packageDirectories)
+      ? proj.packageDirectories
+      : [];
+    const sorted = [
+      ...pkgDirs.filter((d) => d && d.default),
+      ...pkgDirs.filter((d) => d && !d.default)
+    ];
+    for (const pkg of sorted) {
+      if (!pkg || typeof pkg.path !== "string" || !pkg.path.trim()) continue;
+      const pkgDir = path.resolve(projectRoot, pkg.path.trim());
+      const mainDefault = path.join(pkgDir, "main", "default");
+      const chosen = fs.existsSync(mainDefault) ? mainDefault : pkgDir;
+      if (!dirs.includes(chosen)) {
+        dirs.push(chosen);
+      }
+    }
+  } catch {
+    // Fall back to default 'force-app' if sfdx-project.json cannot be parsed.
+  }
+  if (dirs.length > 0) {
+    return dirs;
+  }
+  const fallbackPkg = path.resolve(projectRoot, "force-app");
+  const fallbackMain = path.join(fallbackPkg, "main", "default");
+  return [fs.existsSync(fallbackMain) ? fallbackMain : fallbackPkg];
+}
+
+/**
  * Read the default package source folder (`<pkg>/main/default` when present,
  * otherwise `<pkg>`) from sfdx-project.json.
  * @param {string} projectFile
  * @returns {string}
  */
 function getDefaultSourceRoot(projectFile) {
-  const projectRoot = path.dirname(projectFile);
-  let relPath = "force-app";
-  try {
-    const proj = JSON.parse(fs.readFileSync(projectFile, "utf8"));
-    const dirs = Array.isArray(proj.packageDirectories)
-      ? proj.packageDirectories
-      : [];
-    const pkg = dirs.find((d) => d && d.default) || dirs[0];
-    if (pkg && typeof pkg.path === "string" && pkg.path.trim()) {
-      relPath = pkg.path.trim();
-    }
-  } catch {
-    // Fall back to default 'force-app' if sfdx-project.json cannot be parsed.
-  }
-  const pkgDir = path.resolve(projectRoot, relPath);
-  const mainDefault = path.join(pkgDir, "main", "default");
-  return fs.existsSync(mainDefault) ? mainDefault : pkgDir;
+  return getSourceRoots(projectFile)[0];
 }
 
 /**
- * Find Apex test classes (@isTest) inside `<sourceRoot>/classes`.
- * @param {string} sourceRoot
+ * Find Apex test classes (@isTest) inside `<sourceRoot>/classes` across one or more roots.
+ * @param {string|string[]} sourceRoots
  * @returns {string[]}
  */
-function findRepoTestClasses(sourceRoot) {
-  const classesDir = path.join(sourceRoot, "classes");
-  if (!fs.existsSync(classesDir)) {
-    return [];
-  }
-  const testClasses = [];
-  for (const entry of fs.readdirSync(classesDir, { withFileTypes: true })) {
-    if (!entry.isFile() || !entry.name.endsWith(".cls")) {
+function findRepoTestClasses(sourceRoots) {
+  const roots = Array.isArray(sourceRoots) ? sourceRoots : [sourceRoots];
+  const testClasses = new Set();
+  for (const sourceRoot of roots) {
+    const classesDir = path.join(sourceRoot, "classes");
+    if (!fs.existsSync(classesDir)) {
       continue;
     }
-    const content = fs.readFileSync(path.join(classesDir, entry.name), "utf8");
-    if (/@isTest\b/i.test(content)) {
-      testClasses.push(entry.name.slice(0, -4));
+    for (const entry of fs.readdirSync(classesDir, { withFileTypes: true })) {
+      if (!entry.isFile() || !entry.name.endsWith(".cls")) {
+        continue;
+      }
+      const content = fs.readFileSync(path.join(classesDir, entry.name), "utf8");
+      if (/@isTest\b/i.test(content)) {
+        testClasses.add(entry.name.slice(0, -4));
+      }
     }
   }
-  return testClasses.sort();
+  return Array.from(testClasses).sort();
 }
 
 /**
@@ -501,14 +526,34 @@ function resolveProdOrg(repoRoot) {
 }
 
 /**
+ * Resolve a `<folder>:<name>` target across one or more package source roots.
+ * @param {string|string[]} sourceRoots
+ * @param {string} spec
+ * @returns {{ sourcePath: string, sourceRoot: string, folderName: string, componentName: string, isApex: boolean, isTestClass: boolean }}
+ */
+function resolveFolderTargetAcrossRoots(sourceRoots, spec) {
+  const roots = Array.isArray(sourceRoots) ? sourceRoots : [sourceRoots];
+  let lastErr = null;
+  for (const root of roots) {
+    try {
+      return { ...resolveFolderTarget(root, spec), sourceRoot: root };
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr || new Error(`Target '${spec}' not found.`);
+}
+
+/**
  * Build `--source-dir` and Apex `--test-level` / `--tests` arguments for resolved targets.
- * @param {string} sourceRoot
- * @param {Array<ReturnType<typeof resolveFolderTarget>>} resolvedTargets
+ * @param {string|string[]} sourceRoots
+ * @param {Array<ReturnType<typeof resolveFolderTarget> & { sourceRoot?: string }>} resolvedTargets
  * @param {string[]} flagArgs
  * @param {{ requireTestsForNonApex: boolean, warnMissingTest: boolean }} options
  * @returns {string[]}
  */
-function buildTargetArgs(sourceRoot, resolvedTargets, flagArgs, options) {
+function buildTargetArgs(sourceRoots, resolvedTargets, flagArgs, options) {
+  const roots = Array.isArray(sourceRoots) ? sourceRoots : [sourceRoots];
   const args = [];
   const sourceDirs = new Set();
   const testsToRun = new Set();
@@ -519,7 +564,7 @@ function buildTargetArgs(sourceRoot, resolvedTargets, flagArgs, options) {
     "--tests"
   ]);
 
-  const repoTestClasses = findRepoTestClasses(sourceRoot);
+  const repoTestClasses = findRepoTestClasses(roots);
   const apexTargets = resolvedTargets.filter((t) => t.isApex);
   let hasUnmatchedApex = false;
 
@@ -535,13 +580,15 @@ function buildTargetArgs(sourceRoot, resolvedTargets, flagArgs, options) {
         );
         if (matched) {
           testsToRun.add(matched);
-          const matchedPath = path.join(
-            sourceRoot,
-            "classes",
-            `${matched}.cls`
-          );
-          if (fs.existsSync(matchedPath)) {
-            sourceDirs.add(matchedPath);
+          const candidateRoots = target.sourceRoot
+            ? [target.sourceRoot, ...roots.filter((r) => r !== target.sourceRoot)]
+            : roots;
+          for (const root of candidateRoots) {
+            const matchedPath = path.join(root, "classes", `${matched}.cls`);
+            if (fs.existsSync(matchedPath)) {
+              sourceDirs.add(matchedPath);
+              break;
+            }
           }
         } else {
           hasUnmatchedApex = true;
@@ -722,9 +769,11 @@ module.exports = {
   findRepoTestClasses,
   findUpFile,
   getDefaultSourceRoot,
+  getSourceRoots,
   hasAnyFlag,
   mapOrgFlags,
   resolveFolderTarget,
+  resolveFolderTargetAcrossRoots,
   resolveProdOrg,
   resolveSandboxOrg,
   runSfSubcommand,

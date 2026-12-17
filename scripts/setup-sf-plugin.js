@@ -5,7 +5,19 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
-const PLUGIN_NAME = 'demoproject-sf-plugin';
+const DEFAULT_PLUGIN_NAME = 'demoproject-sf-plugin';
+
+function getPluginName(pluginDir) {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(pluginDir, 'package.json'), 'utf8'));
+    if (pkg && typeof pkg.name === 'string' && pkg.name.trim()) {
+      return pkg.name.trim();
+    }
+  } catch {
+    // Fall back to default plugin name.
+  }
+  return DEFAULT_PLUGIN_NAME;
+}
 
 /**
  * Resolve the Salesforce CLI data directory where linked plugins are recorded.
@@ -24,10 +36,11 @@ function getSfDataDir() {
 }
 
 /**
- * Read the currently linked entry for demoproject-sf-plugin if present.
+ * Read the currently linked entry for the project plugin if present.
+ * @param {string} pluginName
  * @returns {{ name: string, root?: string, type?: string }|null}
  */
-function getLinkedPluginEntry() {
+function getLinkedPluginEntry(pluginName) {
   const pkgPath = path.join(getSfDataDir(), 'package.json');
   if (!fs.existsSync(pkgPath)) {
     return null;
@@ -35,7 +48,7 @@ function getLinkedPluginEntry() {
   try {
     const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
     const plugins = pkg && pkg.oclif && Array.isArray(pkg.oclif.plugins) ? pkg.oclif.plugins : [];
-    return plugins.find((p) => p && p.name === PLUGIN_NAME) || null;
+    return plugins.find((p) => p && p.name === pluginName) || null;
   } catch {
     return null;
   }
@@ -62,7 +75,8 @@ function main() {
 
   const ifMissingOnly = process.argv.includes('--if-missing');
   const pluginDir = path.resolve(__dirname, 'sf-plugin');
-  const existing = getLinkedPluginEntry();
+  const pluginName = getPluginName(pluginDir);
+  const existing = getLinkedPluginEntry(pluginName);
 
   if (existing && existing.root && fs.existsSync(existing.root)) {
     if (ifMissingOnly || path.resolve(existing.root) === pluginDir) {
@@ -88,7 +102,7 @@ function main() {
   }
 
   if (res.status !== 0) {
-    console.warn('Warning: Could not link demoproject-sf-plugin into Salesforce CLI.');
+    console.warn(`Warning: Could not link ${pluginName} into Salesforce CLI.`);
   }
 }
 

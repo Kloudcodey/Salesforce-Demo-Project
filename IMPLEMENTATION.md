@@ -44,7 +44,7 @@ flowchart TB
     end
 
     subgraph GHA["GitHub Actions CI/CD"]
-        PRWF["PR Automation Workflows\nauto-pr-template.yml | pr-branch-checklist.yml"]
+        PRWF["PR Automation Workflow\nauto-pr-template.yml (Template + Checklist)"]
         PRODWF["Production Pipeline (validate-and-deploy-main.yml)\nDelta Detection -> Lint/Jest -> SF Validate -> SF Deploy"]
         SYNCWF["Branch Sync Workflow (Sync-Branches-with-Main.yml)\nAuto-merges main into remote Sandbox branches"]
     end
@@ -74,7 +74,7 @@ flowchart TB
 | --- | --- | --- |
 | **Developer Workstation** | VS Code, `sf` CLI, `demoproject-sf-plugin`, `.githooks/`, `.husky/`, `scripts/` | Enforces local linting/Jest checks, auto-selects target org per branch, and blocks unpushed Sandbox deployments. |
 | **GitHub Governance** | Template Repo settings, 6 branches, `Only Admin can Merge` Ruleset, PR templates | Isolates work streams, enforces pull-request review on `main`, and restricts merges to Organization/Repository Admins. |
-| **GitHub Actions** | 4 YAML workflows + 3 Node.js scripts under `.github/scripts/` | Standardizes PR descriptions/checklists, computes metadata deltas, validates and deploys to Production, and keeps Sandbox branches synchronized with `main`. |
+| **GitHub Actions** | 3 YAML workflows + 3 Node.js scripts under `.github/scripts/` | Standardizes PR descriptions/checklists, computes metadata deltas, validates and deploys to Production, and keeps Sandbox branches synchronized with `main`. |
 | **Salesforce Sandbox** | Non-production org(s) | Receives committed & pushed changes from `develop`, `feature`, `bugfix`, `hotfix`, and `release` branches for integration and QA testing. |
 | **Salesforce Production** | Live Production org | Receives delta-validated metadata exclusively from `main` via GitHub Actions using `SF_PROD_AUTH_URL`. |
 
@@ -199,7 +199,7 @@ Salesforce-Demo-Project/
 │   ├── sf-plugin/              # Custom Salesforce CLI plugin (demoproject-sf-plugin)
 │   └── setup-sf-plugin.js      # Links sf-plugin into local sf CLI
 ├── .github/
-│   ├── workflows/              # 4 GitHub Actions workflows
+│   ├── workflows/              # 3 GitHub Actions workflows
 │   ├── scripts/                # Delta detection, runner, and reporting scripts
 │   ├── PULL_REQUEST_TEMPLATE/  # feature.md, bugfix.md, hotfix.md, release.md
 │   └── pull_request_template.md
@@ -244,7 +244,7 @@ flowchart TD
 
     BRANCH -->|"main"| PRODENV["Target Env: production\nOverride keys: SF_PROD_ORG, sf.prod-org"]
     BRANCH -->|"develop, develop/*, feature*,\nbugfix*, hotfix*, release*"| SBXENV["Target Env: sandbox\nOverride keys: SF_SANDBOX_ORG, sf.sandbox-org"]
-    BRANCH -->|"Other / Detached HEAD"| NOMAP(["Print 'No org mapping' & Exit 0"])
+    BRANCH -->|"Other / Detached HEAD"| NOMAP(["Clear Prod org if set\n& Print status / Exit 0"])
 
     PRODENV --> STEP1
     SBXENV --> STEP1
@@ -308,30 +308,21 @@ flowchart TD
 
 ## 6. Pull Request & Branch Automation (GitHub Actions)
 
-When a developer opens a Pull Request within the repository (`head.repo.full_name == github.repository`), two GitHub Actions workflows coordinate to standardize the PR description and verification checklist.
+When a developer opens a Pull Request within the repository (`head.repo.full_name == github.repository`), `.github/workflows/auto-pr-template.yml` sequentially applies both the matching PR template and the branch verification checklist in a single atomic update.
 
 ```mermaid
 sequenceDiagram
     actor Dev as Developer
     participant GH as GitHub PR Event (opened)
-    participant TPL as Workflow: Apply pull request template
-    participant CHK as Workflow: PR Branch Checklist
+    participant TPL as Workflow: Apply PR Template & Checklist
     actor Admin as Repository / Org Admin
 
     Dev->>GH: Open PR from feature/*, bugfix/*, hotfix/*, or release/*
-    par Parallel Trigger on pull_request: [opened]
-        GH->>TPL: Start apply-template job
-        TPL->>TPL: Match ^(feature|bugfix|hotfix|release)(?:/|[-_]|$)
-        TPL->>GH: Fetch .github/PULL_REQUEST_TEMPLATE/<kind>.md
-        TPL->>GH: Replace PR body if empty or default template\n(preserving any <!-- branch-checklist --> suffix)
-    and
-        GH->>CHK: Start add-checklist job
-        CHK->>CHK: Match ^(feature|bugfix|hotfix)(?:/|[-_]|$)
-        opt Body empty or still default template
-            CHK->>GH: Poll up to 6 x 2s waiting for branch template
-        end
-        CHK->>GH: Append <!-- branch-checklist --> + branch checklist
-    end
+    GH->>TPL: Start apply-template-and-checklist job
+    TPL->>TPL: Match ^(feature|bugfix|hotfix|release)(?:/|[-_]|$)
+    TPL->>GH: Fetch .github/PULL_REQUEST_TEMPLATE/<kind>.md & default template
+    TPL->>TPL: Apply template if empty/default & append <!-- branch-checklist -->
+    TPL->>GH: Single atomic pulls.update()
     Admin->>GH: Review PR, verify checklist items, approve & merge to main
 ```
 
@@ -343,10 +334,10 @@ sequenceDiagram
   - `bugfix.md`: Bug and impact, Related issue, Root cause and fix, Verification, Salesforce notes, Checklist.
   - `hotfix.md`: Production issue and impact, Related incident/issue, Fix and risk, Verification, Deployment, Checklist.
   - `release.md`: Release version and scope, Related milestone/issues, Deployment plan, Validation, Post-deployment checks, Checklist.
-- **Appended Branch Checklists (`pr-branch-checklist.yml`)**:
+- **Appended Branch Checklists (`auto-pr-template.yml`)**:
   - `feature*`: Apex tests pass (75%+ coverage), LWC/Flow tested in sandbox, Permission sets updated, Dry-run deploy OK.
   - `bugfix*`: Root cause described, Regression test added, Tested in sandbox.
-  - `hotfix*`: Prod issue linked, Minimal change only, Dry-run deploy to prod OK, Also merge to develop.
+  - `hotfix*`: Prod issue linked, Minimal change only, Dry-run deploy to prod OK, Also merge back to develop (if used).
 
 ---
 
@@ -356,7 +347,7 @@ Defined in `.github/workflows/validate-and-deploy-main.yml`, this two-job pipeli
 
 ### 7.1 Triggers, Permissions & Concurrency
 
-- **Automatic Trigger:** `push` to `main`, ignoring non-deployable paths (`*.md`, `**/*.md`, `.githooks/**`, `.husky/**`, `.vscode/**`, `scripts/**`, `config/**`, `.prettierrc`, `.prettierignore`, `eslint.config.js`, `jest.config.js`, PR templates, and the other 3 workflow files).
+- **Automatic Trigger:** `push` to `main`, ignoring non-deployable paths (`*.md`, `**/*.md`, `.githooks/**`, `.husky/**`, `.vscode/**`, `scripts/**`, `config/**`, `.prettierrc`, `.prettierignore`, `eslint.config.js`, `jest.config.js`, PR templates, and the other 2 workflow files).
 - **Manual Trigger (`workflow_dispatch`):**
   - `mode`: `validate-and-deploy` (default) or `validate-only`.
   - `base_ref`: Commit/ref for delta diff (default `HEAD~1`).
@@ -438,9 +429,9 @@ flowchart TD
     ABORT --> CONF["Record: Merge conflict (skipped)"]
 
     EXCLUDE & UPTODATE & SYNCED & PFAIL & CONF --> SUMMARY["Write Markdown Table to\nGITHUB_STEP_SUMMARY"]
-    SUMMARY --> EXITCHECK{"Any Conflicts or\nPush Failures?"}
-    EXITCHECK -->|Yes| FAIL(["Exit 1 (Make drift visible\nfor manual conflict resolution)"])
-    EXITCHECK -->|No| PASS(["Exit 0"])
+    SUMMARY --> EXITCHECK{"Conflicts/Push Failures\n& fail_on_conflict=true?"}
+    EXITCHECK -->|Yes| FAIL(["Exit 1"])
+    EXITCHECK -->|No| PASS(["Emit warning & Exit 0"])
 ```
 
 ---
