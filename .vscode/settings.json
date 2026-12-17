@@ -6,7 +6,7 @@
     "**/.sfdx": true
   },
   "github-actions.workflows.pinned.workflows": [
-    ".github/workflows/pr-branch-checklist.yml",
+    ".github/workflows/auto-pr-template.yml",
     ".github/workflows/validate-and-deploy-main.yml"
   ],
   "xml.preferences.showSchemaDocumentationType": "none",

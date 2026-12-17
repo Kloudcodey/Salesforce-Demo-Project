@@ -5,10 +5,10 @@ const {
   buildTargetArgs,
   findRepoTestClasses,
   findUpFile,
-  getDefaultSourceRoot,
+  getSourceRoots,
   hasAnyFlag,
   mapOrgFlags,
-  resolveFolderTarget,
+  resolveFolderTargetAcrossRoots,
   runSfSubcommand,
   splitTargetsAndFlags
 } = require("../utils.js");
@@ -27,16 +27,16 @@ const TEST_FLAGS = ["-l", "--test-level", "-t", "--tests"];
 class Validate extends Command {
   static id = "validate";
   static summary =
-    "Validate force-app/main/default or specific <folder>:<file> targets against the target org.";
+    "Validate configured package directories or specific <folder>:<file> targets against the target org.";
   static description =
-    'Runs "sf project deploy validate" scoped to force-app/main/default (or specific <folder>:<name> targets such as classes:ContactService or lwc:equipmentBooking) and only repo @isTest classes.';
+    'Runs "sf project deploy validate" scoped to configured package directories (or specific <folder>:<name> targets such as classes:MyService or lwc:myComponent) and repo @isTest classes.';
   static strict = false;
   static examples = [
     "<%= config.bin %> validate",
-    "<%= config.bin %> validate classes:ContactService",
-    "<%= config.bin %> validate lwc:equipmentBooking",
-    "<%= config.bin %> validate objects:Booking__c -o <prod-org-username>",
-    "<%= config.bin %> validate -l RunSpecifiedTests -t ContactServiceTest"
+    "<%= config.bin %> validate classes:MyService",
+    "<%= config.bin %> validate lwc:myComponent",
+    "<%= config.bin %> validate objects:MyObject__c -o <prod-org-username>",
+    "<%= config.bin %> validate -l RunSpecifiedTests -t MyServiceTest"
   ];
 
   async run() {
@@ -51,31 +51,33 @@ class Validate extends Command {
     const { targetSpecs, flagArgs } = splitTargetsAndFlags(this.argv);
     const mappedFlags = mapOrgFlags(flagArgs);
 
-    const sourceRoot = getDefaultSourceRoot(projectFile);
+    const sourceRoots = getSourceRoots(projectFile);
     const sfArgs = ["project", "deploy", "validate"];
 
     if (targetSpecs.length > 0) {
       let resolved;
       try {
         resolved = targetSpecs.map((spec) =>
-          resolveFolderTarget(sourceRoot, spec)
+          resolveFolderTargetAcrossRoots(sourceRoots, spec)
         );
       } catch (err) {
         this.error(err.message, { exit: 1 });
       }
 
-      const targetArgs = buildTargetArgs(sourceRoot, resolved, mappedFlags, {
+      const targetArgs = buildTargetArgs(sourceRoots, resolved, mappedFlags, {
         requireTestsForNonApex: true,
         warnMissingTest: false
       });
       sfArgs.push(...targetArgs, ...mappedFlags);
     } else {
       if (!hasAnyFlag(mappedFlags, SCOPE_FLAGS)) {
-        sfArgs.push("--source-dir", sourceRoot);
+        for (const root of sourceRoots) {
+          sfArgs.push("--source-dir", root);
+        }
       }
 
       if (!hasAnyFlag(mappedFlags, TEST_FLAGS)) {
-        const testClasses = findRepoTestClasses(sourceRoot);
+        const testClasses = findRepoTestClasses(sourceRoots);
         if (testClasses.length > 0) {
           sfArgs.push("--test-level", "RunSpecifiedTests");
           for (const testName of testClasses) {

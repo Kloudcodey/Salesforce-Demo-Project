@@ -13,7 +13,7 @@ This document explains all the automatic tools in this project in simple words:
 
 | Type | What It Does | Folder | Count |
 | :--- | :--- | :--- | :--- |
-| **GitHub Actions** | Runs automatic tasks on GitHub | `.github/workflows/` | 4 workflows (+ 3 helper scripts in `.github/scripts/`) |
+| **GitHub Actions** | Runs automatic tasks on GitHub | `.github/workflows/` | 3 workflows (+ 3 helper scripts in `.github/scripts/`) |
 | **Git Hooks** | Runs automatic tasks on your computer during Git actions | `.githooks/` & `.husky/` | 2 hooks (+ 1 org-finder script, plus 1 Salesforce CLI guard) |
 | **Shell & Automation Scripts** | Runs setup, monitoring, and command-line tasks | `.githooks/`, `.husky/`, `.github/`, `scripts/` | Shell scripts (`sh`/`bash`) + Node.js scripts |
 
@@ -21,7 +21,7 @@ This document explains all the automatic tools in this project in simple words:
 
 ## 1. GitHub Actions
 
-GitHub Actions run automatically on GitHub's servers. There are **4 workflows** in `.github/workflows/`:
+GitHub Actions run automatically on GitHub's servers. There are **3 workflows** in `.github/workflows/`:
 
 ### 1.1 Validate and Deploy to Production
 - **File:** `.github/workflows/validate-and-deploy-main.yml`
@@ -37,21 +37,15 @@ GitHub Actions run automatically on GitHub's servers. There are **4 workflows** 
 - **File:** `.github/workflows/Sync-Branches-with-Main.yml`
 - **When it runs:** Automatically whenever `main` receives new updates, or manually when triggered on Linux, macOS, or Windows.
 - **What it does:**
-  - Checks all other remote branches on GitHub (excluding `main` and `gh-pages`) and merges the latest `main` updates into each branch so every branch stays current.
-  - If a branch has conflicting changes, it stops the merge on that branch safely, leaves it untouched, and lists it in the summary report.
+  - Checks other remote branches on GitHub (excluding the default branch, `gh-pages`, `dependabot/*`, and `renovate/*`) and merges the latest default-branch updates into each branch so branches stay current.
+  - If a branch has conflicting changes or push protection, it stops the merge on that branch safely, leaves it untouched, warns in the log, and lists it in the summary report.
 
-### 1.3 Apply Pull Request Template
+### 1.3 Apply Pull Request Template and Checklist
 - **File:** `.github/workflows/auto-pr-template.yml`
 - **When it runs:** Automatically when a new Pull Request is opened.
 - **What it does:**
-  - Checks the source branch name (`feature`, `bugfix`, `hotfix`, or `release`) and fills the Pull Request description with the matching template from `.github/PULL_REQUEST_TEMPLATE/`.
-  - Leaves the description untouched if the author already wrote custom text.
-
-### 1.4 PR Branch Checklist
-- **File:** `.github/workflows/pr-branch-checklist.yml`
-- **When it runs:** Automatically when a new Pull Request is opened from a `feature`, `bugfix`, or `hotfix` branch.
-- **What it does:**
-  - Adds a branch-specific checklist (covering Apex tests, Sandbox testing, permission sets, or dry-run checks) to the bottom of the Pull Request description so reviewers and developers can track required steps before merging.
+  - Checks the source branch name (`feature`, `bugfix`, `hotfix`, or `release`) and sequentially fills the Pull Request description with the matching template from `.github/PULL_REQUEST_TEMPLATE/` (if empty or still equal to the default template) and appends the branch-specific checklist (`<!-- branch-checklist -->`) for `feature`, `bugfix`, or `hotfix` branches.
+  - Leaves custom descriptions untouched.
 
 ### Helper Scripts Used by GitHub Actions (`.github/scripts/`)
 - **`sf-delta.js`:** Compares commits to find only the changed or deleted Salesforce files and arranges them into 7 ordered deployment stages (Objects and Fields, Permission Sets, Apex Classes, UI Components, Page Layouts, Lightning Pages, and Others).

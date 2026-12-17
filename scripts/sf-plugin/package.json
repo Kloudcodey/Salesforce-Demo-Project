@@ -1,7 +1,7 @@
 {
   "name": "demoproject-sf-plugin",
   "version": "1.0.0",
-  "description": "Project-local Salesforce CLI commands (sf deploy, sf validate) for DemoProject",
+  "description": "Project-local Salesforce CLI commands (sf deploy, sf validate, sf testing)",
   "private": true,
   "oclif": {
     "commands": "./src/commands",
@@ -9,8 +9,5 @@
       "prerun": "./src/hooks/prerun.js"
     },
     "topicSeparator": " "
-  },
-  "devDependencies": {
-    "typescript": "^7.0.2"
   }
 }
