@@ -24,6 +24,17 @@ case "$BRANCH_LOWER" in
     GIT_KEY="sf.sandbox-org"
     ;;
   *)
+    REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || REPO_ROOT="."
+    RESOLVE_SCRIPT="$REPO_ROOT/.githooks/resolve-org.js"
+    if command -v node >/dev/null 2>&1 && [ -f "$RESOLVE_SCRIPT" ]; then
+      CLEARED_LINE=$(node "$RESOLVE_SCRIPT" --clear-if-prod --repo "$REPO_ROOT" --porcelain 2>/dev/null) || true
+      CLEARED_STATUS=$(printf '%s' "$CLEARED_LINE" | awk -F '\t' '{print $1}')
+      CLEARED_ORG=$(printf '%s' "$CLEARED_LINE" | awk -F '\t' '{print $2}')
+      if [ "$CLEARED_STATUS" = "CLEARED" ] && [ -n "$CLEARED_ORG" ]; then
+        echo "Git: Branch '$BRANCH' has no org mapping; cleared previous Production org '$CLEARED_ORG' for safety."
+        exit 0
+      fi
+    fi
     echo "No org mapping for '$BRANCH'"
     exit 0
     ;;
@@ -115,9 +126,9 @@ fi
 
 REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || REPO_ROOT="."
 
-# Register project-local `sf deploy` and `sf validate` commands if not already linked.
+# Register or re-link project-local `sf deploy`, `sf validate`, and `sf testing` commands.
 if command -v node >/dev/null 2>&1 && [ -f "$REPO_ROOT/scripts/setup-sf-plugin.js" ]; then
-  node "$REPO_ROOT/scripts/setup-sf-plugin.js" --if-missing >/dev/null 2>&1 || true
+  node "$REPO_ROOT/scripts/setup-sf-plugin.js" >/dev/null 2>&1 || true
 fi
 
 set_target_org() {

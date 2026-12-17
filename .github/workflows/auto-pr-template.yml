@@ -1,4 +1,4 @@
-name: Apply pull request template
+name: Apply Pull Request Template and Checklist
 
 on:
   pull_request:
@@ -9,28 +9,28 @@ permissions:
   pull-requests: write
 
 jobs:
-  apply-template:
+  apply-template-and-checklist:
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
-      - name: Apply template based on source branch
+      - name: Apply template and branch checklist sequentially
         uses: actions/github-script@v9
         with:
           script: |
-            const branch = context.payload.pull_request.head.ref;
-            const match = branch.match(/^(feature|bugfix|hotfix|release)(?:\/|[-_]|$)/i);
-
-            if (!match) {
-              core.info(`No PR template matches source branch: ${branch}`);
-              return;
-            }
-
-            const templateName = `${match[1].toLowerCase()}.md`;
-            const templatePath = `.github/PULL_REQUEST_TEMPLATE/${templateName}`;
             const pullRequest = context.payload.pull_request;
+            const branch = pullRequest.head.ref;
             const baseRef = pullRequest.base.ref;
             const checklistMarker = '<!-- branch-checklist -->';
             const normalize = (s) => (s || '').replace(/\r\n/g, '\n').trim();
+
+            const match = branch.match(/^(feature|bugfix|hotfix|release)(?:\/|[-_]|$)/i);
+            if (!match) {
+              core.info(`No PR template or checklist matches source branch: ${branch}`);
+              return;
+            }
+
+            const kind = match[1].toLowerCase();
+            const templatePath = `.github/PULL_REQUEST_TEMPLATE/${kind}.md`;
 
             const fetchRepoFile = async (filePath) => {
               try {
@@ -50,7 +50,7 @@ jobs:
 
             const templateBody = await fetchRepoFile(templatePath);
             if (!templateBody) {
-              throw new Error(`Template not found: ${templatePath}`);
+              core.warning(`Template not found on base branch '${baseRef}': ${templatePath}`);
             }
 
             const defaultTemplateBody = await fetchRepoFile('.github/pull_request_template.md');
@@ -63,25 +63,44 @@ jobs:
 
             const rawBody = latestPr.body || '';
             const markerIdx = rawBody.indexOf(checklistMarker);
-            const bodyBeforeChecklist = markerIdx >= 0 ? rawBody.slice(0, markerIdx) : rawBody;
-            const checklistSuffix = markerIdx >= 0 ? rawBody.slice(markerIdx).trimEnd() : '';
+            const bodyBeforeChecklist = markerIdx >= 0 ? rawBody.slice(0, markerIdx).trimEnd() : rawBody.trimEnd();
+            let checklistSuffix = markerIdx >= 0 ? rawBody.slice(markerIdx).trimEnd() : '';
 
             const normalizedBefore = normalize(bodyBeforeChecklist);
             const isDefaultTemplate =
               Boolean(defaultTemplateBody) && normalizedBefore === normalize(defaultTemplateBody);
 
-            if (normalizedBefore && !isDefaultTemplate) {
-              core.info('PR description is already populated; leaving it unchanged.');
+            const shouldApplyTemplate = Boolean(templateBody) && (!normalizedBefore || isDefaultTemplate);
+            const baseBody = shouldApplyTemplate ? templateBody : bodyBeforeChecklist;
+
+            const lists = {
+              feature: '\n### Feature Checklist\n- [ ] Apex tests pass (75%+ coverage)\n- [ ] LWC/Flow tested in sandbox\n- [ ] Permission sets updated\n- [ ] Dry-run deploy OK',
+              bugfix: '\n### Bugfix Checklist\n- [ ] Root cause described\n- [ ] Regression test added\n- [ ] Tested in sandbox',
+              hotfix: '\n### Hotfix Checklist\n- [ ] Prod issue linked\n- [ ] Minimal change only\n- [ ] Dry-run deploy to prod OK\n- [ ] Also merge back to develop (if used)',
+            };
+
+            let addedChecklist = false;
+            if (!checklistSuffix && lists[kind]) {
+              checklistSuffix = `${checklistMarker}${lists[kind]}`;
+              addedChecklist = true;
+            }
+
+            if (!shouldApplyTemplate && !addedChecklist) {
+              core.info('PR description and checklist are already present; leaving unchanged.');
               return;
             }
 
-            const body = checklistSuffix
-              ? `${templateBody}\n\n${checklistSuffix}`
-              : templateBody;
+            const nextBody = checklistSuffix
+              ? `${baseBody}\n\n${checklistSuffix}`.trimStart()
+              : baseBody;
+
+            if (normalize(nextBody) === normalize(rawBody)) {
+              return;
+            }
 
             await github.rest.pulls.update({
               owner: context.repo.owner,
               repo: context.repo.repo,
               pull_number: pullRequest.number,
-              body,
+              body: nextBody,
             });

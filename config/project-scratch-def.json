@@ -1,5 +1,5 @@
 {
-  "orgName": "Demo company",
+  "orgName": "Salesforce DX Scratch Org",
   "edition": "Developer",
   "features": ["EnableSetPasswordInApi"],
   "settings": {
